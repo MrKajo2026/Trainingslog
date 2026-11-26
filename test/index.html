@@ -439,7 +439,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v250";
+const APP_VERSION="v251";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -780,7 +780,7 @@ function stagnationFor(exId){
 function exHist(id,n){const out=[];[...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>b.date.localeCompare(a.date)).some(l=>{const e=l.entries.find(x=>x.exerciseId===id);
   if(e){const ss=e.sets.filter(x=>num(x.r)>0&&num(x.w)>0);if(ss.length){const w=Math.max(...ss.map(x=>num(x.w)));out.push({w,sets:ss.filter(x=>num(x.w)===w)})}}return out.length>=n});return out}
 function recommendFor(entry){
-  if(/prehab/i.test(entry.scheme||""))return null;
+  if(/prehab|RIR\s*3\s*-\s*4/i.test(entry.scheme||"")||/\bReha\b/i.test(entry.note||""))return null;   // Reha/Prehab: kein Steigern nach Regel
   const m=(entry.reps||"").match(/(\d+)\s*-\s*(\d+)/);if(!m)return null;
   const lo=+m[1],hi=+m[2];
   const H=exHist(entry.exerciseId,4);if(!H.length)return null;
