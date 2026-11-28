@@ -439,7 +439,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v251";
+const APP_VERSION="v252";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -648,6 +648,7 @@ function boot(){
   if(state.settings.pfConfirm){delete state.settings.pfConfirm;saveJ("settings",state.settings);setTimeout(()=>showProfile(),1500)}
   if(!state.settings.pr1121){state.plans.forEach(p=>{p.rules=(p.rules||[]).map(r=>/^Progression/.test(r)?"Progression (fortgeschritten): steigern, wenn Summe Wdh ≥ Sätze × oberer Rand, kein Satz unter dem unteren Rand, RIR max. 1 unter Ziel · Sprung >7,5 % erst bei Summe +2 Wdh je Satz · senken nur nach 2 Einheiten unter dem Bereich und gesunkener Leistung (1 Stufe) · Schritt 2,5 % Grund-/5 % Isoübung":r)});saveJ("plans",state.plans);state.settings.pr1121=true;saveJ("settings",state.settings)}
   if(!state.settings.elb1121){(state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note&&/Ellenbogen beschwerdefrei/.test(e.note))e.note=e.note.replace(/\s*·?\s*Gewicht halten bis Ellenbogen beschwerdefrei\s*·?\s*/," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));saveJ("plans",state.plans);state.settings.elb1121=true;saveJ("settings",state.settings)}
+  if(!state.settings.alt1128){const l=state.logs.find(x=>x.date==="2026-11-28"&&x.sessionId==="v2-ok-b"&&x.altGym);if(l){delete l.altGym;saveJ("logs",state.logs)}state.settings.alt1128=true;saveJ("settings",state.settings)}   // versehentlich markiert (Kajo, 28.11.)
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
@@ -778,7 +779,7 @@ function stagnationFor(exId){
 //  · Nach einer Steigerung fallen die Wdh normal ab → halten, solange die Leistung (e1RM) hält; außer klar zu schwer (Mehrheit < lo−2).
 //  · Senken nur, wenn 2 Einheiten in Folge unter dem Bereich UND die Leistung jeweils ≥3 % gesunken ist, und nur um 1 Stufe (fortgeschrittenes Niveau).
 function exHist(id,n){const out=[];[...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>b.date.localeCompare(a.date)).some(l=>{const e=l.entries.find(x=>x.exerciseId===id);
-  if(e){const ss=e.sets.filter(x=>num(x.r)>0&&num(x.w)>0);if(ss.length){const w=Math.max(...ss.map(x=>num(x.w)));out.push({w,sets:ss.filter(x=>num(x.w)===w)})}}return out.length>=n});return out}
+  if(e){const ss=e.sets.filter(x=>num(x.r)>0&&num(x.w)>0);if(ss.length){const w=Math.max(...ss.map(x=>num(x.w)));out.push({w,sets:ss.filter(x=>num(x.w)===w),n:ss.length})}}return out.length>=n});return out}
 function recommendFor(entry){
   if(/prehab|RIR\s*3\s*-\s*4/i.test(entry.scheme||"")||/\bReha\b/i.test(entry.note||""))return null;   // Reha/Prehab: kein Steigern nach Regel
   const m=(entry.reps||"").match(/(\d+)\s*-\s*(\d+)/);if(!m)return null;
@@ -809,6 +810,8 @@ function recommendFor(entry){
   const rirOk=(x,i)=>!sl||x.rir==null||x.rir===""||num(x.rir)>=sl[Math.min(i,sl.length-1)]-1;
   const rirMiss=ls.some((x,i)=>!rirOk(x,i));
   const tot=rs.reduce((a,r)=>a+r,0);
+  // gemischte Gewichte (z. B. Satz 1 schwerer, Rest leichter): erst steigern, wenn höchstens 1 Satz abweicht (Verlegen toleriert)
+  if(H[0].n&&rs.length<H[0].n-1&&sumOk(rs,need))return{w,txt:"Gewicht halten — erst alle Sätze mit "+fmt(w)+" kg ("+rs.length+" von "+H[0].n+")",hold:true};
   if(sumOk(rs,need)&&rirMiss)return{w,txt:"Gewicht halten — Wdh erreicht, aber mit weniger Reserve als vorgesehen "+cur+" · erst mit Ziel-RIR schaffen",hold:true};
   if(sumOk(rs,need)){
     const up2=r2(w+2*step);
@@ -2924,7 +2927,7 @@ function dayCard(iso,home){
       }
       if(state.calPanel==="sl"){const sv=sEntry?sEntry.h:7;h+='<div class="c-flow"><div class="row" style="gap:10px;align-items:center"><b class="mono" style="font-size:22px;min-width:64px;text-align:center"><span id="slval">'+String(sv).replace(".",",")+'</span> h</b><input type="range" id="slin" min="0" max="12" step="0.5" value="'+sv+'" oninput="slShow(this.value)" style="flex:1;accent-color:var(--tx)"></div><div class="row" style="gap:5px;margin-top:8px"><button class="chip" style="flex:1;padding:10px" onclick="saveSleep(\''+iso+'\')">Speichern</button>'+(sEntry?'<button class="del" onclick="delSleep(\''+iso+'\')">✕</button>':'')+'</div><p class="tiny" style="margin-top:6px">Schlaf der Nacht <b>vor</b> diesem Tag · 0–12 h</p></div>'}
     if(state.calPanel==="w")h+='<div class="c-flow"><div class="row" style="gap:5px"><input type="text" inputmode="decimal" id="bwin" value="'+(wEntry?wEntry.kg:"")+'" placeholder="kg" style="flex:1;text-align:center" class="mono"><button class="chip" style="padding:10px 14px" onclick="saveWeight(\''+iso+'\')">Speichern</button>'+(wEntry?'<button class="del" onclick="delWeight(\''+iso+'\')">✕</button>':'')+'</div></div>';
-      if(state.calPanel==="more")h+='<div class="c-flow">'+ls.map(l=>'<div class="row" style="gap:6px;padding:4px 0"><span class="tiny" style="flex:1">'+esc(l.sessionName)+'</span>'+(ls.length>1?'<button class="chip" onclick="startMoveLog(\''+l.id+'\');toast(\'Neuen Tag antippen\')">Datum</button>':'')+'<button class="del'+(state.confirmDel==="h:"+l.id?" sure":"")+'" onclick="delLog(\''+l.id+'\')">'+(state.confirmDel==="h:"+l.id?"Wirklich löschen?":"Einheit löschen")+'</button></div>').join("")+'</div>';
+      if(state.calPanel==="more")h+='<div class="c-flow">'+ls.map(l=>'<div class="row" style="gap:6px;padding:4px 0"><span class="tiny" style="flex:1">'+esc(l.sessionName)+'</span><button class="chip" style="'+(l.altGym?'color:var(--sky);border-color:var(--sky)':'')+'" onclick="toggleAlt(\''+l.id+'\')">'+(l.altGym?'✓ ':'')+'Anderes Studio</button>'+(ls.length>1?'<button class="chip" onclick="startMoveLog(\''+l.id+'\');toast(\'Neuen Tag antippen\')">Datum</button>':'')+'<button class="del'+(state.confirmDel==="h:"+l.id?" sure":"")+'" onclick="delLog(\''+l.id+'\')">'+(state.confirmDel==="h:"+l.id?"Wirklich löschen?":"Einheit löschen")+'</button></div>').join("")+'</div>';
     }
     h+='</div>';
   }
@@ -3005,6 +3008,7 @@ function saveWeight(iso){
   state.weights=[...(state.weights||[]).filter(w=>w.date!==iso),{date:iso,kg:Math.round(v*10)/10}].sort((a,b)=>a.date.localeCompare(b.date));
   saveJ("weights",state.weights);render();toast("Gewicht "+v.toFixed(1).replace(".",",")+" kg gespeichert")}
 function delWeight(iso){state.weights=(state.weights||[]).filter(w=>w.date!==iso);saveJ("weights",state.weights);render();toast("Eintrag gelöscht")}
+function toggleAlt(id){const l=state.logs.find(x=>x.id===id);if(!l)return;l.altGym=!l.altGym;saveJ("logs",state.logs);render();toast(l.altGym?"Als anderes Studio markiert – zählt nicht für Progression":"Gleiches Studio – zählt wieder für Progression")}
 function startMoveLog(id){state.moveLog=state.moveLog===id?null:id;state.moveFrom=null;render()}
 function moveLogTo(iso){
   const l=state.logs.find(x=>x.id===state.moveLog);
