@@ -439,7 +439,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v252";
+const APP_VERSION="v253";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1144,6 +1144,8 @@ function setsDone(e){return e.sets.filter(x=>num(x.r)>0&&x.rir!=null).length}
 // Supersatz: dran ist der Partner mit den wenigsten erledigten Sätzen (bei Gleichstand der erste) – nur solange er noch Sätze offen hat
 function ssTurn(tag){const a=state.active;let best=-1;
   a.entries.forEach((x,j)=>{if(x.ss!==tag||exDone(x))return;if(best<0||setsDone(x)<setsDone(a.entries[best]))best=j});return best}
+let autoNextPend=null;
+document.addEventListener("focusout",()=>setTimeout(()=>{if(autoNextPend==null||typing())return;const i=autoNextPend;autoNextPend=null;if(state.active)autoNext(i)},350));
 function autoNext(ei){
   const a=state.active;if(!a)return;const e=a.entries[ei];
   const groupOpen=e.ss&&a.entries.some(x=>x.ss===e.ss&&!exDone(x));
@@ -1151,6 +1153,8 @@ function autoNext(ei){
   clearTimeout(autoNextT);
   autoNextT=setTimeout(()=>{
     if(!state.active)return;
+    if(typing()){autoNextPend=ei;return}   // nicht neu aufbauen/scrollen, während getippt wird (Supersatz schnell hintereinander) → nach dem Tippen
+
     state.openEx=state.openEx||{};
     let target=-1;
     if(groupOpen){                                   // im Supersatz zum Partner wechseln, der jetzt dran ist
