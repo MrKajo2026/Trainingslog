@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v253";
+const APP_VERSION="v254";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -468,15 +468,15 @@ const AS_GRP=[["Übungen",["bank3","rud95","bfly","hack","sat12","dl","lr45","ss
 function asGrp(a){const g=AS_GRP.find(x=>x[1].includes(a.id));return g?g[0]:(a.grp||"Sonstiges")}
 function asToggle(id){state.asOpen=state.asOpen===id?null:id;asRefresh()}
 // ===== Zyklus-Auswertung: nach jedem Zyklus (vor dem Deload) Entscheidungen für den nächsten Zyklus =====
-// Leistung je Übung im Zyklus (Ø der ersten 2 vs. letzten 2 Einheiten, erste 2 Arbeitssätze Last×(1+Wdh/30)) + Wochensätze je Muskel.
+// Leistung je Übung im Zyklus (Ø der ersten 2 vs. letzten 2 Einheiten, alle Grundsätze Last×(1+Wdh/30)) + Wochensätze je Muskel.
 // Regeln (Heuristik auf Basis Dosis-Wirkung Volumen / Übungsvariation): Muskel steigt → beibehalten · stagniert & < 10 Sätze → +1 Satz ·
 // stagniert & ≥ 10 Sätze → stagnierende Übung variieren · fällt deutlich & ≥ 16 Sätze → −1 Satz (Ermüdung)
 const fN=v=>String(Math.round(v*10)/10).replace(".",",");
 function cycleReview(){const cs=state.settings.cycleStart||"",ap=activePlan(),vol=(setsPerWeek(8)||{sets:{}}).sets;
   const L=state.logs.filter(l=>!l.deload&&!l.reentry&&!l.altGym&&l.date>=cs).sort((a,b)=>a.date.localeCompare(b.date));
   const ex={};ap.sessions.forEach(se=>se.exercises.forEach(e=>{if(/prehab|reha/i.test((e.scheme||"")+(e.note||"")))return;const m=MUSCLE_MAP[e.id];if(!m)return;
-    // objektiv: Ø der ersten 2 Arbeitssätze Last×(1+Wdh/30) – Zusatzsätze (Meso) verfälschen sonst; RIR-Schätzungen schwanken zu stark
-    const v=L.map(l=>l.entries.find(x=>x.exerciseId===e.id)).filter(Boolean).map(x=>{const s0=x.sets.filter(t=>num(t.w)>0&&num(t.r)>0),mw=Math.max(0,...s0.map(t=>num(t.w))),ss=s0.filter(t=>num(t.w)===mw).slice(0,2);return ss.length?ss.reduce((a,t)=>a+num(t.w)*(1+num(t.r)/30),0)/ss.length:0}).filter(x=>x>0);
+    // objektiv: Ø aller Grundsätze (ohne Meso-Zusatzsätze) mit Arbeitsgewicht, Last×(1+Wdh/30) – erste Sätze sind durch die Satzregel gedeckelt, Fortschritt zeigt sich oft hinten
+    const v=L.map(l=>l.entries.find(x=>x.exerciseId===e.id)).filter(Boolean).map(x=>{const s0=x.sets.filter(t=>num(t.w)>0&&num(t.r)>0),mw=Math.max(0,...s0.map(t=>num(t.w))),ss=s0.filter(t=>num(t.w)===mw).slice(0,Math.max(1,x.sets.length-(x.mesoExtra||0)));return ss.length?ss.reduce((a,t)=>a+num(t.w)*(1+num(t.r)/30),0)/ss.length:0}).filter(x=>x>0);
     let pct=null;if(v.length>=4){const a=(v[0]+v[1])/2,b=(v[v.length-2]+v[v.length-1])/2;pct=Math.round((b/a-1)*1000)/10}
     ex[e.id]={id:e.id,name:e.name,g:m.p,sets:e.sets,n:v.length,pct,cls:pct==null?"?":pct>=2?"up":pct<=-2?"down":"flat"}}));
   const G={};Object.values(ex).forEach(e=>(G[e.g]=G[e.g]||[]).push(e));
