@@ -439,7 +439,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v254";
+const APP_VERSION="v255";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -527,6 +527,8 @@ function exMetric(entry){
 }
 const num=v=>{const n=parseFloat(String(v==null?"":v).replace(",","."));return isNaN(n)?0:n};
 const roundPlate=w=>Math.round(w/2.5)*2.5;
+// Runden auf die echte Gerätestufe: KH 2 kg, feine Stufen (x,25/x,75) bzw. < 20 kg 1,25 kg, sonst 2,5 kg
+function roundFor(w,name,ref){const inc=/\bKH\b|kurzhantel/i.test(name||"")?2:((ref&&Math.round(ref*100)%250!==0)||w<20)?1.25:2.5;return Math.round(Math.round(w/inc)*inc*100)/100}
 const fmtRest=r=>r<60?r+"s":(r%60===0?(r/60)+"min":Math.floor(r/60)+":"+String(r%60).padStart(2,"0")+"min");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function rirRange(scheme,si,n){
@@ -870,8 +872,8 @@ function startSession(sid,dl){
         // Plan-Startgewicht gewinnt, wenn es UNTER dem letzten Wert liegt und die Planversion neuer ist als die letzte Einheit
         if(lv&&num(ex.start)>0&&(ex.startDate||"")>=(lv.date||""))w=ex.start;          // bewusst gesetztes Startgewicht (mit Datum) gilt für alle Sätze
         else if(lv&&num(ex.start)>0&&num(ex.start)<num(w)&&(activePlan().createdAt||"")>=(lv.date||""))w=ex.start;
-        if(re&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=roundPlate(num(w)*re.factor);
-        if(state.pendingDeload&&!reha&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=roundPlate(num(w)*DELOAD_LOAD);
+        if(re&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=roundFor(num(w)*re.factor,ex.name,num(w));
+        if(state.pendingDeload&&!reha&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=roundFor(num(w)*DELOAD_LOAD,ex.name,num(w));
         return{w,r:"",rir:null}})}})};
   // Gewichtssteigerung direkt eintragen (nicht im Deload / Wiedereinstieg); altes Gewicht per Tipp wiederherstellbar
   if(!state.pendingDeload&&!re)state.active.entries.forEach(e=>{const r=recommendFor(e);if(!r||r.hold)return;const old=Math.max(0,...e.sets.map(x=>num(x.w)));
@@ -1224,7 +1226,7 @@ function vLogger(){
     const lastSets=lbe[e.exerciseId]?lbe[e.exerciseId].sets:[];
     const rec=a.deload?null:recommendFor(e);
     const dlBase=a.deload&&lastSets.length?Math.max(...lastSets.map(x=>num(x.w))):0;
-    const dlW=dlBase?roundPlate(dlBase*DELOAD_LOAD):0;
+    const dlW=dlBase?roundFor(dlBase*DELOAD_LOAD,e.name,dlBase):0;
     h+='<div id="ex-'+ei+'" class="card l-open"><div class="row" style="justify-content:space-between;gap:10px">'+pi(e.exerciseId,e.name,"s52")+'<button class="l-title l-tt" onclick="toggleEx('+ei+')"><span class="l-tn">'+esc(e.name.replace(/\s*\([^)]*\)\s*$/,""))+'</span><span class="l-tm">'+((e.name.match(/\(([^)]*)\)\s*$/)||[])[1]?esc(e.name.match(/\(([^)]*)\)\s*$/)[1])+' · ':'')+esc(e.reps)+' Wdh · '+esc(e.scheme)+(e.rest?' · ⏱ '+fmtRest(e.rest):'')+(e.ss?' · <span class="l-ss">SS '+esc(e.ss)+'</span>':'')+(e.swapped?' · <span style="color:var(--sky)">getauscht</span>':'')+'</span></button>'
      +'<button class="swap" onclick="openSwap('+ei+')">⇄</button></div>';
     if(e.ss&&(ei===0||a.entries[ei-1].ss!==e.ss))h+='<p class="tiny" style="color:var(--sky);margin-top:4px">Supersatz '+esc(e.ss)+': im Wechsel mit der nächsten Übung, volle Pause nach dem Durchgang</p>';
