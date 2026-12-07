@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v255";
+const APP_VERSION="v256";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1387,12 +1387,19 @@ setAppH();window.addEventListener("resize",setAppH);window.addEventListener("ori
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(setAppH,100)});
 // iOS-Tastatur: App-Höhe an den sichtbaren Bereich anpassen, Fenster nicht verschieben lassen → Cursor bleibt im Eingabefeld
 (function(){const vv=window.visualViewport;if(!vv)return;
+  // Ruhig halten: nur EINMAL anpassen, wenn die Tastatur steht (entprellt). Kein Zurückscrollen bei jedem Scroll-Ereignis –
+  // das kämpfte gegen das iOS-Eigen-Scrollen (Zucken/Hängen).
   const isInp=el=>el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
-  const fit=()=>{const a=document.activeElement;if(!isInp(a))return;document.documentElement.style.setProperty("--app-h",Math.round(vv.height)+"px");if(window.scrollY)window.scrollTo(0,0);
-    const m=$("main");if(m&&m.contains(a)){const r=a.getBoundingClientRect(),mr=m.getBoundingClientRect();if(r.bottom>mr.bottom-12||r.top<mr.top+8)m.scrollTop+=r.top-mr.top-mr.height/2+r.height/2}};
-  vv.addEventListener("resize",fit);vv.addEventListener("scroll",()=>{if(isInp(document.activeElement)&&window.scrollY)window.scrollTo(0,0)});
-  document.addEventListener("focusin",e=>{if(isInp(e.target))setTimeout(fit,320)});
-  document.addEventListener("focusout",()=>setTimeout(()=>{if(!isInp(document.activeElement)){setAppH();if(window.scrollY)window.scrollTo(0,0)}},120));
+  let fT=0,lastH=0,centered=null;
+  const fit=()=>{const a=document.activeElement;if(!isInp(a))return;const h=Math.round(vv.height);
+    if(Math.abs(h-lastH)>8){lastH=h;document.documentElement.style.setProperty("--app-h",h+"px")}
+    if(window.scrollY)window.scrollTo(0,0);
+    const m=$("main");if(m&&m.contains(a)&&centered!==a){const r=a.getBoundingClientRect(),mr=m.getBoundingClientRect();
+      if(r.bottom>mr.bottom-12||r.top<mr.top+8)m.scrollTop+=r.top-mr.top-mr.height/2+r.height/2;centered=a}};
+  const later=()=>{clearTimeout(fT);fT=setTimeout(fit,180)};
+  vv.addEventListener("resize",later);
+  document.addEventListener("focusin",e=>{if(isInp(e.target)){centered=null;later()}});
+  document.addEventListener("focusout",()=>setTimeout(()=>{if(!isInp(document.activeElement)){clearTimeout(fT);lastH=0;centered=null;setAppH();if(window.scrollY)window.scrollTo(0,0)}},120));
 })();setTimeout(setAppH,300);setTimeout(setAppH,1000);
 window.addEventListener("load",()=>{const i=document.querySelector(".hban");if(i&&!i.complete)i.addEventListener("load",()=>render());setTimeout(()=>{try{fitPage()}catch(e){}},300)});
 // Startseite/Kalender: alles ohne Scrollen sichtbar → Ring bzw. Kalenderzeilen bei Platzmangel verkleinern
