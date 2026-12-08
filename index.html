@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v256";
+const APP_VERSION="v257";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -947,6 +947,22 @@ function calcTimes(l){
   }
   return r;
 }
+// Pausen je Übung aus Satz-Zeitstempeln: Pause ≈ Satzabstand − Satzdauer (3,5 s/Wdh, 20–75 s).
+// Nachgetragen (nt bzw. < 15 s nach dem vorigen Satz) → nicht messbar, ebenso der Abstand davor (Satz vermutlich mit nachgetragen); Lücken > 30 min = Unterbrechung
+function restMeasure(e){
+  const ss=(e.sets||[]).filter(x=>num(x.r)>0),late=ss.map((x,i)=>!!x.nt||(i>0&&!!x.t&&!!ss[i-1].t&&x.t-ss[i-1].t<15000));
+  const p=[];for(let i=1;i<ss.length;i++){const a=ss[i-1],b=ss[i];
+    if(!a.t||!b.t||late[i]||(i+1<ss.length&&late[i+1]))continue;
+    const g=(b.t-a.t)/1000;if(g>1800)continue;
+    p.push(Math.round(Math.max(0,g-Math.min(75,Math.max(20,num(b.r)*3.5)))))}
+  return{p,late:late.filter(Boolean).length,n:ss.length,plan:num(e.rest)||0,ss:!!e.ss}}
+const fmtSec=s=>{s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+// Satz-Zeitstempel setzen; < 15 s nach dem zuletzt eingetragenen Satz = nachgetragen (live unmöglich)
+let ntHint=null;
+function markT(s){const a=state.active,now=Date.now();let lt=0;
+  if(a)a.entries.forEach(e=>e.sets.forEach(x=>{if(x!==s&&x.t&&x.t>lt)lt=x.t}));
+  s.t=now;if(lt&&now-lt<15000){s.nt=1;if(a&&ntHint!==a.id){ntHint=a.id;toast("Satz nachgetragen — Pause nicht messbar. Satz direkt danach eintragen")}}
+  draftSave()}
 function finishSession(force){
   const a=state.active;
   const issues=[];
@@ -978,7 +994,7 @@ function finishSession(force){
   }
   // Datum vom Trainingsbeginn übernehmen (nicht vom Speicherzeitpunkt)
   if(a.startedAt){const d0=new Date(a.startedAt).toISOString().slice(0,10);if(d0!==a.date)a.date=d0}
-  const c={...a,entries:a.entries.map(e=>({...e,sets:e.sets.filter(x=>x.r!==""&&num(x.r)>0).map(x=>({w:num(x.w),r:num(x.r),rir:x.rir,t:x.t||null}))})).filter(e=>e.sets.length)};
+  const c={...a,entries:a.entries.map(e=>({...e,sets:e.sets.filter(x=>x.r!==""&&num(x.r)>0).map(x=>({w:num(x.w),r:num(x.r),rir:x.rir,t:x.t||null,...(x.nt?{nt:1}:{})}))})).filter(e=>e.sets.length)};
   if(!c.entries.length){toast("Keine Sätze eingetragen");return}
   {const tm=calcTimes(c);
    if(tm.netto){c.nettoMin=tm.netto;c.durMin=tm.brutto;c.preMin=tm.pre}
@@ -1297,7 +1313,7 @@ function ssRest(e,si){
 }
 function repsDone(ei,si){
   const e=state.active&&state.active.entries[ei];if(!e)return;
-  const s=e.sets[si];if(num(s.r)>0&&!s.t){s.t=Date.now();draftSave()}
+  const s=e.sets[si];if(num(s.r)>0&&!s.t)markT(s);
   if(num(s.r)>0&&s.rir!=null&&!s.an){s.an=1;autoNext(ei)}   // RIR vorher getippt → jetzt abgeschlossen
   if(!(num(s.r)>0)||restIv||s.rst)return;      // Pause je Satz nur einmal (auch wenn RIR vor den Wdh getippt wurde)
   s.rst=1;draftSave();      // nur beim ersten Eintragen des Satzes und wenn noch kein Timer läuft (Korrekturen starten keine Pause)
@@ -1470,7 +1486,7 @@ function pinTimer(){
 (function(){const vv=window.visualViewport;if(vv){vv.addEventListener("scroll",pinTimer);vv.addEventListener("resize",pinTimer)}
   const mn=document.getElementById("main");if(mn)mn.addEventListener("scroll",pinTimer,{passive:true})})();
 function stopRest(){if(restIv){clearInterval(restIv);restIv=null}clearTimeout(darkT);restCtx=null;const dk=$("restdark");if(dk)dk.remove();beepNodes.forEach(o=>{try{o.stop()}catch(e){}});beepNodes=[];stopKeepAlive();const b=$("resttimer");if(b)b.remove()}
-function setRir(ei,si,n){pushUndo();const e=state.active.entries[ei];const s=e.sets[si];const was=s.rir;s.rir=s.rir===n?null:n;if(s.rir!==null&&!s.t)s.t=Date.now();draftSave();
+function setRir(ei,si,n){pushUndo();const e=state.active.entries[ei];const s=e.sets[si];const was=s.rir;s.rir=s.rir===n?null:n;if(s.rir!==null&&!s.t)markT(s);draftSave();
   const el=$("rir-"+ei+"-"+si);if(el)el.innerHTML=rirChips(e,ei,si);
   if(s.rir!==null&&num(s.r)>0){
     if(!s.rst){s.rst=1;const rr=ssRest(e,si);startRest(rr.sec,rr.label)}   // Pause je Satz genau einmal
@@ -2531,6 +2547,13 @@ function sessionSummary(log,prs){
     if(under>=Math.ceil(e.sets.length/2))bad.push(e.name+": unter Zielbereich — Gewicht senken");
     else if(over>=e.sets.length&&e.sets.length>1)good.push(e.name+": Zielbereich übertroffen — Gewicht erhöhen");
   });
+  // Pausen: Abweichung vom Plan (ohne Supersatz, ab 2 messbaren Pausen) und nachgetragene Sätze
+  {let lt=0,n=0;const kurz=[],lang=[];log.entries.forEach(e=>{const m=restMeasure(e);lt+=m.late;n+=m.n;
+    if(!m.ss&&m.plan&&m.p.length>=2){const av=m.p.reduce((a,b)=>a+b,0)/m.p.length,x=e.name.replace(/\s*\(.*?\)/g,"")+" "+fmtSec(av)+" statt "+fmtSec(m.plan);
+      if(av<m.plan-30)kurz.push(x);else if(av>m.plan+90)lang.push(x)}});
+   if(kurz.length)bad.push("Pausen kürzer als geplant (Ø ≈): "+kurz.join(", "));
+   if(lang.length)bad.push("Pausen länger als geplant (Ø ≈): "+lang.join(", "));
+   if(lt>=2)bad.unshift(lt+" von "+n+" Sätzen nachgetragen — Pausen dafür nicht messbar")}
   (prs||[]).forEach(n=>good.push("Bestwert: "+n));
   if(log.altGym)good.push("Anderes Studio — Werte fließen nicht in Progression und Statistik ein");
   const ci=log.checkin||{};
@@ -2575,6 +2598,7 @@ function shortExport(n){
       t+="  Check-in: "+(c.gefuehl||"-")+" / Schlaf "+(((state.sleep||[]).find(x=>x.date===l.date)||{}).h!=null?String(state.sleep.find(x=>x.date===l.date).h).replace(".",",")+" h":(c.schlaf||"-"))+" / Essen "+(c.essen||"-")+" / Befinden "+(c.befinden??"-")+"\n";
     l.entries.forEach(e=>{
       t+="  "+e.name+" ("+e.reps+", "+e.scheme+"): "+e.sets.map(x=>x.w+"x"+x.r+(x.rir!=null?"@"+x.rir:"")).join(", ")+"\n";
+      {const m=restMeasure(e);if(m.n>1&&(m.p.length||m.late))t+="     Pause"+(m.ss?" (Supersatz, inkl. Partner)":"")+": "+(m.p.length?"≈ "+m.p.map(fmtSec).join(" / ")+(m.plan&&!m.ss?" (Plan "+fmtSec(m.plan)+")":""):"nicht messbar")+(m.late?" · "+m.late+" Satz/Sätze nachgetragen":"")+"\n";}
       if(e.exNote)t+="     Notiz: "+e.exNote+"\n";
       {const le=state.library.find(x=>x.id===e.exerciseId);if(le&&le.setting)t+="     Einstellung: "+le.setting+"\n";}
     });
