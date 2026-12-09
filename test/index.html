@@ -439,7 +439,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v257";
+const APP_VERSION="v258";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1399,10 +1399,14 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
     if(Math.abs(h-lastH)>8){lastH=h;document.documentElement.style.setProperty("--app-h",h+"px")}
     if(window.scrollY)window.scrollTo(0,0);
     const m=$("main");if(m&&m.contains(a)&&centered!==a){const r=a.getBoundingClientRect(),mr=m.getBoundingClientRect();
-      if(r.bottom>mr.bottom-12||r.top<mr.top+8)m.scrollTop+=r.top-mr.top-mr.height/2+r.height/2;centered=a}};
-  const later=()=>{clearTimeout(fT);fT=setTimeout(fit,180)};
+      if(r.bottom>mr.bottom-12||r.top<mr.top+8)m.scrollTop+=r.top-mr.top-mr.height/2+r.height/2;if(!opening())centered=a}};
+  // Öffnen der Tastatur (erste 700 ms nach dem Antippen): sofort anpassen und iOS-Fensterverschiebung sofort zurücknehmen
+  // → kein Doppelsprung (erst iOS schiebt die Seite hoch, dann springt die App zurück). Danach ruhig/entprellt wie v256.
+  let openT=0;const opening=()=>Date.now()<openT;
+  const later=()=>{clearTimeout(fT);if(opening())fit();fT=setTimeout(fit,180)};
   vv.addEventListener("resize",later);
-  document.addEventListener("focusin",e=>{if(isInp(e.target)){centered=null;later()}});
+  vv.addEventListener("scroll",()=>{if(opening()&&isInp(document.activeElement)&&window.scrollY)window.scrollTo(0,0)});
+  document.addEventListener("focusin",e=>{if(isInp(e.target)){centered=null;openT=Date.now()+700;later()}});
   document.addEventListener("focusout",()=>setTimeout(()=>{if(!isInp(document.activeElement)){clearTimeout(fT);lastH=0;centered=null;setAppH();if(window.scrollY)window.scrollTo(0,0)}},120));
 })();setTimeout(setAppH,300);setTimeout(setAppH,1000);
 window.addEventListener("load",()=>{const i=document.querySelector(".hban");if(i&&!i.complete)i.addEventListener("load",()=>render());setTimeout(()=>{try{fitPage()}catch(e){}},300)});
