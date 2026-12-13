@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v260";
+const APP_VERSION="v261";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -677,6 +677,8 @@ function boot(){
   if(!state.settings.now1213){state.logs.forEach(l=>learnNoW(l));
     const m=state.settings.noW||(state.settings.noW={}),add=(id,v)=>{m[id]=[...new Set([...(m[id]||[]),v])]};
     add("deadlift",147.5);add("beinbeuger-sitzend",60);add("beinbeuger-sitzend",52.5);state.settings.now1213=true;saveJ("settings",state.settings)}   // Kajo: 147,5 / 60 / 52,5 gab es nicht
+  if(!state.settings.prio1213){state.settings.mesoPrio=["Brust","Rücken","Schulter"];   // Kajo 13.12.: Beine stark, Oberkörper priorisieren
+    if(state.settings.meso)state.settings.meso.focus=pickFocus();state.settings.prio1213=true;saveJ("settings",state.settings)}
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
@@ -2721,7 +2723,9 @@ const MESO_TRAINABLE=["Brust","Rücken","Schulter","Quads","Hamstrings","Glutes/
 // Fokus automatisch: die zwei Muskeln mit dem größten Rückstand zum Zielkorridor
 function pickFocus(){
   const sw=(setsPerWeek(8)||{sets:{}}).sets;
-  return MESO_TRAINABLE.map(g=>({g,v:sw[g]||0})).sort((a,b)=>a.v-b.v).slice(0,2).map(x=>x.g);
+  // Priorität (Spezialisierung): nur diese Muskeln bekommen Zusatzsätze, übrige werden auf Planvolumen gehalten
+  const pool=(state.settings.mesoPrio&&state.settings.mesoPrio.length?state.settings.mesoPrio:MESO_TRAINABLE);
+  return pool.map(g=>({g,v:sw[g]||0})).sort((a,b)=>a.v-b.v).slice(0,2).map(x=>x.g);
 }
 const MAX_SETS_PER_EX=4;   // ab dem 4. Satz je Übung sinkt der Grenznutzen stark
 // Verteilt die Zusatzsätze reihum auf alle Übungen des Fokusmuskels (statt sie zu stapeln)
