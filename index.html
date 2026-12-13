@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v259";
+const APP_VERSION="v260";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1315,6 +1315,7 @@ function vLogger(){
   });
   h+='<textarea class="grow" rows="2" placeholder="Notiz zur Einheit (Energie, Gelenke, Folgeübungen frisch/platt…)" oninput="setNote(this.value);autoGrow(this)" onfocus="pushUndo()">'+esc(a.note||"")+'</textarea>';
   h+='<div class="row"><button class="btn dim" style="flex:1" onclick="cancelSession()">Abbrechen</button><button class="btn red" style="flex:1" onclick="finishSession()">Einheit speichern</button></div>';
+  h+='<div style="height:40vh" aria-hidden="true"></div>';   // Platz unter den letzten Übungen: Tastatur auf/zu verschiebt die Ansicht nicht mehr (kein Klemmen am Seitenende)
   return h;
 }
 function rirChips(e,ei,si){const s=e.sets[si];const rg=rirRange(e.scheme,si,e.sets.length);const stt=rirStatus(rg,s.rir);
