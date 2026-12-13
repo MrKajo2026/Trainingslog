@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v258";
+const APP_VERSION="v259";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -539,6 +539,18 @@ function exMetric(entry){
 const num=v=>{const n=parseFloat(String(v==null?"":v).replace(",","."));return isNaN(n)?0:n};
 const roundPlate=w=>Math.round(w/2.5)*2.5;
 // Runden auf die echte Gerätestufe: KH 2 kg, feine Stufen (x,25/x,75) bzw. < 20 kg 1,25 kg, sonst 2,5 kg
+// Gerätestufe aus dem Gewicht selbst ableiten (148 → 2-kg-Raster, 61,25 → 1,25, KH → 2)
+function gridInc(w,name){if(/\bKH\b|kurzhantel/i.test(name||""))return 2;const c=Math.round(w*100);
+  if(c%250===0)return w<20?1.25:2.5;if(c%125===0)return 1.25;if(c%100===0)return c%200===0?2:1;return 0.5}
+// Benutzte Gewichte je Übung (gibt es sicher) und als „gibt es nicht“ gemeldete
+function usedW(exId){const S=new Set();state.logs.forEach(l=>l.entries.forEach(e=>{if(e.exerciseId===exId)e.sets.forEach(x=>{const v=num(x.w);if(v>0&&num(x.r)>0)S.add(v)})}));return[...S].sort((a,b)=>a-b)}
+// Ziel auf ein am Gerät vorhandenes Gewicht legen: bekanntes Gewicht bevorzugen, sonst Raster; gemeldete Fehlstufen überspringen
+function availW(exId,name,target,ref,dir,incIn){const inc=incIn||gridInc(ref||target,name),no=((state.settings.noW||{})[exId])||[],known=usedW(exId).filter(v=>!no.includes(v));
+  const r2=v=>Math.round(v*100)/100;
+  if(dir>0){const k=known.filter(v=>v>ref&&v<=target+inc*0.99);if(k.length)return k.reduce((a,v)=>Math.abs(v-target)<Math.abs(a-target)?v:a);
+    let t=r2(ref+Math.max(inc,Math.round((target-ref)/inc)*inc));while(no.includes(t))t=r2(t+inc);return t}
+  const k=known.filter(v=>v<ref&&v>=target-inc*0.99);if(k.length)return k.reduce((a,v)=>Math.abs(v-target)<Math.abs(a-target)?v:a);
+  let t=r2(Math.round(target/inc)*inc);while(no.includes(t)&&t>inc)t=r2(t-inc);return t}
 function roundFor(w,name,ref){const inc=/\bKH\b|kurzhantel/i.test(name||"")?2:((ref&&Math.round(ref*100)%250!==0)||w<20)?1.25:2.5;return Math.round(Math.round(w/inc)*inc*100)/100}
 const fmtRest=r=>r<60?r+"s":(r%60===0?(r/60)+"min":Math.floor(r/60)+":"+String(r%60).padStart(2,"0")+"min");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -662,6 +674,9 @@ function boot(){
   if(!state.settings.pr1121){state.plans.forEach(p=>{p.rules=(p.rules||[]).map(r=>/^Progression/.test(r)?"Progression (fortgeschritten): steigern, wenn Summe Wdh ≥ Sätze × oberer Rand, kein Satz unter dem unteren Rand, RIR max. 1 unter Ziel · Sprung >7,5 % erst bei Summe +2 Wdh je Satz · senken nur nach 2 Einheiten unter dem Bereich und gesunkener Leistung (1 Stufe) · Schritt 2,5 % Grund-/5 % Isoübung":r)});saveJ("plans",state.plans);state.settings.pr1121=true;saveJ("settings",state.settings)}
   if(!state.settings.elb1121){(state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note&&/Ellenbogen beschwerdefrei/.test(e.note))e.note=e.note.replace(/\s*·?\s*Gewicht halten bis Ellenbogen beschwerdefrei\s*·?\s*/," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));saveJ("plans",state.plans);state.settings.elb1121=true;saveJ("settings",state.settings)}
   if(!state.settings.alt1128){const l=state.logs.find(x=>x.date==="2026-11-28"&&x.sessionId==="v2-ok-b"&&x.altGym);if(l){delete l.altGym;saveJ("logs",state.logs)}state.settings.alt1128=true;saveJ("settings",state.settings)}   // versehentlich markiert (Kajo, 28.11.)
+  if(!state.settings.now1213){state.logs.forEach(l=>learnNoW(l));
+    const m=state.settings.noW||(state.settings.noW={}),add=(id,v)=>{m[id]=[...new Set([...(m[id]||[]),v])]};
+    add("deadlift",147.5);add("beinbeuger-sitzend",60);add("beinbeuger-sitzend",52.5);state.settings.now1213=true;saveJ("settings",state.settings)}   // Kajo: 147,5 / 60 / 52,5 gab es nicht
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
@@ -804,9 +819,9 @@ function recommendFor(entry){
   const iso=/^1\//.test(entry.scheme||"")||/limit|RIR2|Core|Prehab/i.test(entry.scheme||"")||(mmI&&(!mmI.s||!mmI.s.length));
   // Gewichtsstufen: KH 2 kg, leichte Kabel/Stack 1,25 kg, sonst 2,5 kg
   const fine=H.some(h=>Math.round(h.w*100)%250!==0);   // Gewichte wie 18,75 / 53,75 → 1,25er-Stufen am Gerät
-  const inc=/\bKH\b|kurzhantel/i.test(entry.name)?2:(fine||w<20)?1.25:2.5,r2=v=>Math.round(v*100)/100;
+  const inc=/\bKH\b|kurzhantel/i.test(entry.name)?2:(fine||w<20)?1.25:gridInc(w,entry.name),r2=v=>Math.round(v*100)/100;
   const step=Math.max(inc,Math.floor(w*(iso?0.05:0.025)/inc+1e-9)*inc);   // abrunden: Schritt nie über 2,5 % bzw. 5 % (außer Mindeststufe)
-  const up=r2(w+step),dn=r2(Math.max(inc,w-step));
+  const up=availW(entry.exerciseId,entry.name,w+step,w,1,inc),dn=availW(entry.exerciseId,entry.name,Math.max(inc,w-step),w,-1,inc);
   const jump=(up-w)/w;
   // Summen-Regel: Summe Wdh ≥ Sätze × Ziel, kein Satz unter dem unteren Rand (Überschuss vorne gleicht Ermüdung hinten aus)
   const sumOk=(arr,t)=>arr.length>0&&arr.reduce((a,r)=>a+r,0)>=arr.length*t&&arr.every(r=>r>=lo);
@@ -828,7 +843,7 @@ function recommendFor(entry){
   if(H[0].n&&rs.length<H[0].n-1&&sumOk(rs,need))return{w,txt:"Gewicht halten — erst alle Sätze mit "+fmt(w)+" kg ("+rs.length+" von "+H[0].n+")",hold:true};
   if(sumOk(rs,need)&&rirMiss)return{w,txt:"Gewicht halten — Wdh erreicht, aber mit weniger Reserve als vorgesehen "+cur+" · erst mit Ziel-RIR schaffen",hold:true};
   if(sumOk(rs,need)){
-    const up2=r2(w+2*step);
+    const up2=availW(entry.exerciseId,entry.name,w+2*step,w,1,inc);
     if(sumOk(rs,need+3)&&(up2-w)/w<=0.075)return{w:up2,txt:"+"+fmt(up2-w)+" kg — klar über dem Zielbereich "+cur};
     return{w:up,txt:"+"+fmt(up-w)+" kg — Ziel erreicht: "+tot+" von "+rs.length*need+" Wdh "+cur+(need>hi?" · großer Sprung ("+Math.round(jump*100)+" %), daher erst bei "+need+" Wdh":"")};
   }
@@ -877,18 +892,19 @@ function startSession(sid,dl){
       const nSets=state.pendingDeload&&!reha?Math.max(1,Math.round(ex.sets*DELOAD_SETS)):ex.sets+extra;
       return{exerciseId:ex.id,name:ex.name,reps:ex.reps,scheme:(state.pendingDeload&&!reha)?"RIR3-4 · Deload":ex.scheme,planScheme:ex.scheme,note:ex.note||"",rest:ex.rest||0,ssw:ex.ssw||0,ss:ex.ss||"",exNote:"",mesoExtra:extra,
       sets:Array.from({length:nSets},(_,i)=>{
-        let w=lv&&lv.sets[i]?lv.sets[i].w:ex.start;
+        let w=lv?Math.max(0,...lv.sets.map(x=>num(x.w)))||ex.start:ex.start;
         // Neue Übung nur im Deload ermittelt → Arbeitsgewicht daraus ableiten (Deload-Gewicht ÷ 0,9)
         if(!lv&&!(num(ex.start)>0)&&!state.pendingDeload){const dl=[...state.logs].filter(l=>l.deload).sort((x,y)=>y.date.localeCompare(x.date)).map(l=>l.entries.find(e=>e.exerciseId===ex.id)).find(Boolean);
           if(dl){const mx=Math.max(...dl.sets.map(x=>num(x.w)));if(mx>0)w=roundPlate(mx/DELOAD_LOAD)}}
         // Plan-Startgewicht gewinnt, wenn es UNTER dem letzten Wert liegt und die Planversion neuer ist als die letzte Einheit
         if(lv&&num(ex.start)>0&&(ex.startDate||"")>=(lv.date||""))w=ex.start;          // bewusst gesetztes Startgewicht (mit Datum) gilt für alle Sätze
         else if(lv&&num(ex.start)>0&&num(ex.start)<num(w)&&(activePlan().createdAt||"")>=(lv.date||""))w=ex.start;
-        if(re&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=roundFor(num(w)*re.factor,ex.name,num(w));
-        if(state.pendingDeload&&!reha&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=roundFor(num(w)*DELOAD_LOAD,ex.name,num(w));
+        if(re&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=availW(ex.id,ex.name,num(w)*re.factor,num(w),-1);
+        if(state.pendingDeload&&!reha&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=availW(ex.id,ex.name,num(w)*DELOAD_LOAD,num(w),-1);
         return{w,r:"",rir:null}})}})};
   // Gewichtssteigerung direkt eintragen (nicht im Deload / Wiedereinstieg); altes Gewicht per Tipp wiederherstellbar
-  if(!state.pendingDeload&&!re)state.active.entries.forEach(e=>{const r=recommendFor(e);if(!r||r.hold)return;const old=Math.max(0,...e.sets.map(x=>num(x.w)));
+  if(!state.pendingDeload&&!re)state.active.entries.forEach(e=>{const r=recommendFor(e);if(!r)return;const old=Math.max(0,...e.sets.map(x=>num(x.w)));
+    if(r.hold){if(r.w>0&&e.sets.some(x=>num(x.w)!==r.w))e.sets.forEach(x=>x.w=r.w);return}
     if(r.w>old&&old>0){e.recFrom=e.sets.map(x=>x.w);e.recW=r.w;e.sets.forEach(x=>x.w=r.w)}});
   if(autoDl){state.active.deload=true;state.pendingDeload=false}
   saveJ("draft",state.active);render();
@@ -963,8 +979,12 @@ function markT(s){const a=state.active,now=Date.now();let lt=0;
   if(a)a.entries.forEach(e=>e.sets.forEach(x=>{if(x!==s&&x.t&&x.t>lt)lt=x.t}));
   s.t=now;if(lt&&now-lt<15000){s.nt=1;if(a&&ntHint!==a.id){ntHint=a.id;toast("Satz nachgetragen — Pause nicht messbar. Satz direkt danach eintragen")}}
   draftSave()}
+// Vorschlag nicht nutzbar („gab es nicht“): vorgeschlagenes Gewicht als Fehlstufe der Übung merken
+function learnNoW(a){(a.entries||[]).forEach(e=>{const rw=num(e.recW),used=Math.max(0,...e.sets.map(x=>num(x.w)));
+  if(rw>0&&used>0&&used!==rw&&/gab|gibt|nicht\s*da|existiert|nicht vorhanden|kein/i.test(e.exNote||"")){const m=state.settings.noW||(state.settings.noW={});
+    m[e.exerciseId]=[...new Set([...(m[e.exerciseId]||[]),rw])];saveJ("settings",state.settings)}})}
 function finishSession(force){
-  const a=state.active;
+  const a=state.active;learnNoW(a);
   const issues=[];
   a.entries.forEach(e=>{
     const filled=e.sets.filter(x=>x.r!==""&&num(x.r)>0);
