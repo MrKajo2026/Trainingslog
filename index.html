@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v262";
+const APP_VERSION="v263";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1453,8 +1453,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
   const later=()=>{clearTimeout(fT);if(opening())fit();fT=setTimeout(fit,180)};
   vv.addEventListener("resize",later);
   vv.addEventListener("scroll",()=>{if(opening()&&isInp(document.activeElement)&&window.scrollY)window.scrollTo(0,0)});
-  document.addEventListener("focusin",e=>{if(isInp(e.target)){centered=null;openT=Date.now()+700;later()}});
-  document.addEventListener("focusout",()=>setTimeout(()=>{if(!isInp(document.activeElement)){clearTimeout(fT);lastH=0;centered=null;setAppH();if(window.scrollY)window.scrollTo(0,0)}},120));
+  // Startseite füllt den Bildschirm (Ring wächst/schrumpft mit der Höhe). Beim Tippen Höhe einfrieren, sonst ordnet sich
+  // beim Öffnen der Tastatur die ganze Seite neu an und das Feld springt.
+  const freeze=on=>{const h=document.querySelector("#main .h-hero");if(!h)return;if(on){if(!h.dataset.fz){h.dataset.fz="1";h.style.flex="0 0 "+h.offsetHeight+"px"}}else if(h.dataset.fz){delete h.dataset.fz;h.style.flex=""}};
+  document.addEventListener("focusin",e=>{if(isInp(e.target)){if(e.target.closest&&e.target.closest("#hdaycard"))freeze(true);centered=null;openT=Date.now()+700;later()}});
+  document.addEventListener("focusout",()=>setTimeout(()=>{if(!isInp(document.activeElement)){clearTimeout(fT);lastH=0;centered=null;freeze(false);setAppH();if(window.scrollY)window.scrollTo(0,0)}},120));
 })();setTimeout(setAppH,300);setTimeout(setAppH,1000);
 window.addEventListener("load",()=>{const i=document.querySelector(".hban");if(i&&!i.complete)i.addEventListener("load",()=>render());setTimeout(()=>{try{fitPage()}catch(e){}},300)});
 // Startseite/Kalender: alles ohne Scrollen sichtbar → Ring bzw. Kalenderzeilen bei Platzmangel verkleinern
