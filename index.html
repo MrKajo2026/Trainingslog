@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v261";
+const APP_VERSION="v262";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -679,6 +679,18 @@ function boot(){
     add("deadlift",147.5);add("beinbeuger-sitzend",60);add("beinbeuger-sitzend",52.5);state.settings.now1213=true;saveJ("settings",state.settings)}   // Kajo: 147,5 / 60 / 52,5 gab es nicht
   if(!state.settings.prio1213){state.settings.mesoPrio=["Brust","Rücken","Schulter"];   // Kajo 13.12.: Beine stark, Oberkörper priorisieren
     if(state.settings.meso)state.settings.meso.focus=pickFocus();state.settings.prio1213=true;saveJ("settings",state.settings)}
+  // Einmalig 14.12.: Oberkörper-Priorität (Kajo: Schulter 1/5, Brust 2/5, Lat 4/5, oberer Rücken 3/5, Beine 4/5)
+  //  OK A + Kabel-Fly tief→hoch (obere Brust) · OK B + Seitheben (Schulter 2×/Woche) · Latzug 4→3 (Lat stark)
+  if(!state.settings.plan1214){const pl=state.plans.find(x=>x.id==="aufbau-v5o-1026");
+    if(pl){const A=pl.sessions.find(x=>x.id==="v2-ok-a"),B=pl.sessions.find(x=>x.id==="v2-ok-b");
+      if(A&&!A.exercises.some(e=>e.id==="kabel-fly")){const i=A.exercises.findIndex(e=>e.id==="rudermaschine");
+        A.exercises.splice(i+1,0,{id:"kabel-fly",name:"Kabel-Fly tief → hoch",sets:3,reps:"10-15",scheme:"1/1/0",start:"",rest:75,note:"obere Brust: Griffe unten, bogenförmig nach oben vor die Brust, Arme leicht gebeugt"})}
+      if(B&&!B.exercises.some(e=>e.id==="seitheben")){const i=B.exercises.findIndex(e=>e.id==="butterfly");
+        B.exercises.splice(i+1,0,{id:"seitheben",name:"Seitheben Kabel",sets:3,reps:"12-15",scheme:"1/1/0",start:8.75,rest:75,note:"L/R · Handschlaufe, bis Schulterhöhe"})}
+      const lz=B&&B.exercises.find(e=>e.id==="latzug");if(lz&&lz.sets===4)lz.sets=3;
+      saveJ("plans",state.plans)}
+    if(state.library&&!state.library.some(e=>e.id==="kabel-fly"))state.library.push({id:"kabel-fly",name:"Kabel-Fly tief → hoch",reps:"10-15",scheme:"1/1/0",start:"",note:"obere Brust"});
+    saveJ("library",state.library);state.settings.plan1214=true;saveJ("settings",state.settings)}
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
