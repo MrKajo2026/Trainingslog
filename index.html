@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v263";
+const APP_VERSION="v264";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -691,6 +691,8 @@ function boot(){
       saveJ("plans",state.plans)}
     if(state.library&&!state.library.some(e=>e.id==="kabel-fly"))state.library.push({id:"kabel-fly",name:"Kabel-Fly tief → hoch",reps:"10-15",scheme:"1/1/0",start:"",note:"obere Brust"});
     saveJ("library",state.library);state.settings.plan1214=true;saveJ("settings",state.settings)}
+  if(!state.settings.dl1214){state.plans.forEach(pl=>{pl.rules=(pl.rules||[]).map(r=>/^(Zyklus: )?Deload nach ~\d+/i.test(r)?"Zyklus: Deload nach Bedarf: bei Leistungsabfall (≥3 % über mehrere Übungen) oder schlechtem Befinden, spätestens nach ~12 Wochen · halbe Satzzahl, −10 % Gewicht, RIR 3–4, 1 Durchlauf":r)});
+    delete state.settings.plannedDeload;saveJ("plans",state.plans);state.settings.dl1214=true;saveJ("settings",state.settings)}
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
@@ -732,7 +734,7 @@ function boot(){
     (state.library||[]).forEach(x=>{if(x.id==="g2hmzr1v"&&/PAUSIERT/i.test(x.name||"")){x.name=ex0.name;x.note=ex0.note;ch=true}});
     if(ch){saveJ("plans",state.plans);saveJ("library",state.library)}state.settings.flexOn1025=true;saveJ("settings",state.settings)}
   // Neueste Planversion automatisch aktiv (nur innerhalb der Aufbau-Linie, Zyklus bleibt erhalten)
-  {const pf=state.settings.profile;if(pf){applyRhythm();DELOAD_AFTER=ageOf(pf)>=40?18:21}else setTimeout(()=>{if(!$("overlay").innerHTML)showProfile(true)},1200)}
+  {const pf=state.settings.profile;if(pf){applyRhythm();DELOAD_AFTER=dlAfter(pf)}else setTimeout(()=>{if(!$("overlay").innerHTML)showProfile(true)},1200)}
   if(ensureNewestPlan())setTimeout(()=>toast("Plan automatisch auf "+PLAN_V2.name.split(" ·")[0]+" aktualisiert"),2400);
   const zfix=repairZeroWeights();
   const cleaned=migrateDupes();
@@ -768,7 +770,9 @@ function matchSession(log){
 }
 const activePlan=()=>state.plans.find(p=>p.id===state.settings.activePlanId)||state.plans[0];
 const weeks=()=>Math.floor((Date.now()-new Date(state.settings.cycleStart).getTime())/6048e5);
-let DELOAD_AFTER=21; // Einheiten pro Zyklus (~6 Wochen bei jedem 2. Tag)
+let DELOAD_AFTER=42;
+// Deload nach Bedarf (Leistungsabfall/Befinden), spätestens nach ~12 Wochen (ab 40: 10) – Coleman 2024: fester Deload ohne Hypertrophie-Vorteil
+function dlAfter(p){return Math.max(12,Math.round(perWeek()*(ageOf(p||state.settings.profile||{})>=40?10:12)))} // Einheiten pro Zyklus (~6 Wochen bei jedem 2. Tag)
 const sessionsSinceCycle=()=>state.logs.filter(l=>!l.deload&&l.date>=state.settings.cycleStart).length;
 const deloadDue=()=>sessionsSinceCycle()>=DELOAD_AFTER;
 function daysSinceLast(){const l=[...state.logs].sort((a,b)=>a.date.localeCompare(b.date));if(!l.length)return 0;
@@ -1811,7 +1815,7 @@ function saveProfile(){const p=profTmp;if(p.rhythm.mode==="days"&&!(p.rhythm.day
   delete p.first;if(p.exp&&!p.setAt)p.setAt=todayISO();if(p.exp&&!state.settings.profile)p.level=levelCalc(p);state.settings.profile=p;
   const t=profTargets(p),a=(state.settings.assume||[]).find(x=>x.id==="kcal");
   if(a){a.txt="Kalorien "+(t.kcal?f2(t.kcal).replace(",","")+" kcal":"Erhaltung")+" (Profil)";a.since=todayISO();a.due=addDays(todayISO(),28)}
-  DELOAD_AFTER=ageOf(p)>=40?18:21;applyRhythm();saveJ("settings",state.settings);closeProfile();buildSchedule(true);render();toast("Profil gespeichert")}
+  DELOAD_AFTER=dlAfter(p);applyRhythm();saveJ("settings",state.settings);closeProfile();buildSchedule(true);render();toast("Profil gespeichert")}
 // ----- Einrichtung (geführt): Profil → Split → Plan Einheit für Einheit -----
 let wz=null;
 const LVL=l=>l<=3?"Einsteiger":l<=6?"Fortgeschritten":l<=9?"Sehr fortgeschritten":"Profi";
@@ -2685,7 +2689,7 @@ function impBackup(){const t=($("imptext").value||"").trim();if(!t)return;
 // ================= Deload =================
 function vDeload(){
   const p=activePlan();const last=lastByEx();
-  let h='<div class="card warn"><b style="color:var(--amb)">Deload — '+sessionsSinceCycle()+' Einheiten im Zyklus</b><p class="tiny" style="margin-top:4px;line-height:1.5">1 kompletter Durchlauf (alle 4 Einheiten, je Deload-Schalter an): gleiche Übungen, <b class="mono" style="color:var(--amb)">halbe Satzzahl, −10% Gewicht</b>, RIR 3–4. Kein Satz ans Limit. Danach neuen Zyklus starten.<br>Fällig nach ~'+DELOAD_AFTER+' Einheiten. 8+ Tage Trainingspause (Urlaub/Dienstreise) zählen als Erholung und können direkt als Deload gewertet werden.</p></div>';
+  let h='<div class="card warn"><b style="color:var(--amb)">Deload — '+sessionsSinceCycle()+' Einheiten im Zyklus</b><p class="tiny" style="margin-top:4px;line-height:1.5">1 kompletter Durchlauf (alle 4 Einheiten, je Deload-Schalter an): gleiche Übungen, <b class="mono" style="color:var(--amb)">halbe Satzzahl, −10% Gewicht</b>, RIR 3–4. Kein Satz ans Limit. Danach neuen Zyklus starten.<br>Fällig bei Leistungsabfall oder schlechtem Befinden, spätestens nach ~'+DELOAD_AFTER+' Einheiten (~12 Wochen). 8+ Tage Trainingspause (Urlaub/Dienstreise) zählen als Erholung und können direkt als Deload gewertet werden.</p></div>';
   p.sessions.forEach(s=>{
     h+='<details class="card" style="padding:0"><summary style="padding:11px 13px" class="row"><b style="flex:1;font-size:14px">'+esc(s.name)+' <span class="small" style="font-weight:400">'+esc(s.sub||"")+'</span></b><span class="tiny">▼</span></summary><div style="padding:0 13px 12px">';
     s.exercises.forEach(ex=>{const base=last[ex.id]?Math.max(...last[ex.id].sets.map(x=>x.w)):ex.start;
