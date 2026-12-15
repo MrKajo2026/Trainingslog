@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v264";
+const APP_VERSION="v265";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -858,7 +858,7 @@ function recommendFor(entry){
   const rirMiss=ls.some((x,i)=>!rirOk(x,i));
   const tot=rs.reduce((a,r)=>a+r,0);
   // gemischte Gewichte (z. B. Satz 1 schwerer, Rest leichter): erst steigern, wenn höchstens 1 Satz abweicht (Verlegen toleriert)
-  if(H[0].n&&rs.length<H[0].n-1&&sumOk(rs,need))return{w,txt:"Gewicht halten — erst alle Sätze mit "+fmt(w)+" kg ("+rs.length+" von "+H[0].n+")",hold:true};
+  if(H[0].n&&rs.length<(H[0].n<=2?H[0].n:H[0].n-1)&&sumOk(rs,need))return{w,txt:"Gewicht halten — erst alle Sätze mit "+fmt(w)+" kg ("+rs.length+" von "+H[0].n+")",hold:true};
   if(sumOk(rs,need)&&rirMiss)return{w,txt:"Gewicht halten — Wdh erreicht, aber mit weniger Reserve als vorgesehen "+cur+" · erst mit Ziel-RIR schaffen",hold:true};
   if(sumOk(rs,need)){
     const up2=availW(entry.exerciseId,entry.name,w+2*step,w,1,inc);
@@ -881,6 +881,7 @@ function recommendFor(entry){
     return{w,txt:"Gewicht halten — unter dem Zielbereich "+cur+(dropNow?", Leistung etwas gesunken — nächstes Mal prüfen":", Leistung stabil"),hold:true};
   }
   if(rs.some(r=>r>=hi))return{w,txt:"Gewicht halten — "+tot+" von "+rs.length*need+" Wdh "+cur+(rs.some(r=>r<lo)?" · kein Satz unter "+lo:"")+(need>hi?" · großer Sprung ("+Math.round(jump*100)+" %) beim nächsten Gewicht":""),hold:true};
+  if(H[0].n&&rs.length<H[0].n)return{w,txt:"Gewicht halten — erst alle Sätze mit "+fmt(w)+" kg ("+rs.length+" von "+H[0].n+")",hold:true};
   return null;
 }
 
@@ -1340,7 +1341,9 @@ function rirChips(e,ei,si){const s=e.sets[si];const rg=rirRange(e.scheme,si,e.se
   return[0,1,2,3,4].map(n=>{let cls="rir";if(s.rir===n)cls+=" "+(stt||"d");else if(s.rir==null&&rg&&n>=rg[0]&&n<=rg[1])cls+=" tgt";return'<button class="'+cls+'" onclick="setRir('+ei+','+si+','+n+')">'+n+'</button>'}).join("")}
 function setCI(k,v){pushUndo();state.active.checkin[k]=state.active.checkin[k]===v?null:v;draftSave();render()}
 function setBef(v){state.active.checkin.befinden=+v;const b=$("befval");if(b){b.textContent=v;b.style.color=v>=7?"var(--grn)":v>=4?"var(--amb)":"var(--red2)"}draftSave()}
-function setW(ei,si,v){state.active.entries[ei].sets[si].w=v;draftSave()}
+function setW(ei,si,v){const ss=state.active.entries[ei].sets,old=ss[si].w;ss[si].w=v;
+  for(let i=si+1;i<ss.length;i++){const x=ss[i];if(num(x.r)>0)break;if(String(x.w)===String(old)||x.w===""||x.w==null){x.w=v;const inp=$("w-"+ei+"-"+i);if(inp)inp.value=v}}
+  draftSave()}
 function ssRest(e,si){
   if(!e.ss)return{sec:e.rest||90,label:e.name};
   const ents=state.active.entries,pairs=ents.filter(x=>x.ss===e.ss);
