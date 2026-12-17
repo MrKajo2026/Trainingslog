@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v265";
+const APP_VERSION="v266";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -777,7 +777,14 @@ const sessionsSinceCycle=()=>state.logs.filter(l=>!l.deload&&l.date>=state.setti
 const deloadDue=()=>sessionsSinceCycle()>=DELOAD_AFTER;
 function daysSinceLast(){const l=[...state.logs].sort((a,b)=>a.date.localeCompare(b.date));if(!l.length)return 0;
   return Math.floor((Date.now()-new Date(l[l.length-1].date).getTime())/864e5)}
-function lastByEx(){const m={};[...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>a.date.localeCompare(b.date)).forEach(l=>l.entries.forEach(e=>{if(e.sets.some(s=>s.w>0&&s.r>0))m[e.exerciseId]={sets:e.sets,date:l.date}}));return m}
+// Schontag-Schutz: Einheit mit Gewicht unter dem Arbeitsgewicht (ohne Senk-Empfehlung) zählt für diese Übung nicht als Referenz; erst 2× in Folge leichter → neues Arbeitsgewicht
+function lightSkips(){const S=new Set(),pend={};
+  [...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>a.date.localeCompare(b.date)).forEach(l=>(l.entries||[]).forEach(e=>{const id=e.exerciseId;
+    const ss=e.sets.filter(x=>num(x.r)>0&&num(x.w)>0);if(!ss.length)return;const w=Math.max(...ss.map(x=>num(x.w)));
+    const R=num(e.refW)>0?num(e.refW):0;   // nur Einheiten ab v266 (mit Referenzgewicht) — Historie bleibt unverändert
+    if(R&&w<R-0.01&&!pend[id]){S.add(l.id+"|"+id);pend[id]=true;return}
+    pend[id]=false}));return S}
+function lastByEx(){const m={},sk=lightSkips();[...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>a.date.localeCompare(b.date)).forEach(l=>l.entries.forEach(e=>{if(!sk.has(l.id+"|"+e.exerciseId)&&e.sets.some(s=>s.w>0&&s.r>0))m[e.exerciseId]={sets:e.sets,date:l.date}}));return m}
 // Rückschritt erkennen: letzte Einheit schwächer als die davor (Tagesform)
 function prevBetter(exId){
   const ws=state.logs.filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>a.date.localeCompare(b.date))
@@ -825,8 +832,8 @@ function stagnationFor(exId){
 //  · Steigern, wenn Summe Wdh ≥ Sätze × oberer Rand, kein Satz < unterer Rand, RIR max. 1 unter Ziel. Schritt > 7,5 % → Ziel hi+2.
 //  · Nach einer Steigerung fallen die Wdh normal ab → halten, solange die Leistung (e1RM) hält; außer klar zu schwer (Mehrheit < lo−2).
 //  · Senken nur, wenn 2 Einheiten in Folge unter dem Bereich UND die Leistung jeweils ≥3 % gesunken ist, und nur um 1 Stufe (fortgeschrittenes Niveau).
-function exHist(id,n){const out=[];[...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>b.date.localeCompare(a.date)).some(l=>{const e=l.entries.find(x=>x.exerciseId===id);
-  if(e){const ss=e.sets.filter(x=>num(x.r)>0&&num(x.w)>0);if(ss.length){const w=Math.max(...ss.map(x=>num(x.w)));out.push({w,sets:ss.filter(x=>num(x.w)===w),n:ss.length})}}return out.length>=n});return out}
+function exHist(id,n){const out=[],sk=lightSkips();[...state.logs].filter(l=>!l.deload&&!l.reentry&&!l.altGym).sort((a,b)=>b.date.localeCompare(a.date)).some(l=>{const e=l.entries.find(x=>x.exerciseId===id);
+  if(e&&!sk.has(l.id+"|"+id)){const ss=e.sets.filter(x=>num(x.r)>0&&num(x.w)>0);if(ss.length){const w=Math.max(...ss.map(x=>num(x.w)));out.push({w,sets:ss.filter(x=>num(x.w)===w),n:ss.length})}}return out.length>=n});return out}
 function recommendFor(entry){
   if(/prehab|RIR\s*3\s*-\s*4/i.test(entry.scheme||"")||/\bReha\b/i.test(entry.note||""))return null;   // Reha/Prehab: kein Steigern nach Regel
   const m=(entry.reps||"").match(/(\d+)\s*-\s*(\d+)/);if(!m)return null;
@@ -922,9 +929,9 @@ function startSession(sid,dl){
         if(state.pendingDeload&&!reha&&num(w)>0&&!/BW|Core/i.test(ex.scheme||""))w=availW(ex.id,ex.name,num(w)*DELOAD_LOAD,num(w),-1);
         return{w,r:"",rir:null}})}})};
   // Gewichtssteigerung direkt eintragen (nicht im Deload / Wiedereinstieg); altes Gewicht per Tipp wiederherstellbar
-  if(!state.pendingDeload&&!re)state.active.entries.forEach(e=>{const r=recommendFor(e);if(!r)return;const old=Math.max(0,...e.sets.map(x=>num(x.w)));
-    if(r.hold){if(r.w>0&&e.sets.some(x=>num(x.w)!==r.w))e.sets.forEach(x=>x.w=r.w);return}
-    if(r.w>old&&old>0){e.recFrom=e.sets.map(x=>x.w);e.recW=r.w;e.sets.forEach(x=>x.w=r.w)}});
+  if(!state.pendingDeload&&!re)state.active.entries.forEach(e=>{const r=recommendFor(e);const old=Math.max(0,...e.sets.map(x=>num(x.w)));if(old>0)e.refW=old;if(!r)return;
+    if(r.hold){if(r.w>0){e.refW=r.w;if(e.sets.some(x=>num(x.w)!==r.w))e.sets.forEach(x=>x.w=r.w)}return}
+    if(r.w>0&&r.w!==old&&old>0){e.recFrom=e.sets.map(x=>x.w);e.recW=r.w;e.sets.forEach(x=>x.w=r.w);if(r.w<old)e.refW=r.w}});
   if(autoDl){state.active.deload=true;state.pendingDeload=false}
   saveJ("draft",state.active);render();
 }
