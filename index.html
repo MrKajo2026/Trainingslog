@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v267";
+const APP_VERSION="v268";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1076,8 +1076,8 @@ function render0(){
   const SKY='style="width:100%;text-align:left;margin-top:6px;padding:6px 10px;font-size:12px;background:rgba(56,189,248,.1);color:var(--sky);font-weight:700;border:1px solid rgba(56,189,248,.35);border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"';
   const abs=absSoon(),inAbs=inAbsence(),pdrop=performanceDrop();
   if(state.tab==="training"&&!state.active){
-    if(inAbs)bn='<div '+SKY+'>🏖 Abwesenheit bis '+fmtD(inAbs.to)+' — kein Deload nötig</div>';
-    else if(abs)bn='<div '+SKY+'>🏖 Pause ab '+fmtD(abs.from)+' — Deload nicht nötig</div>';
+    const absLong=abs&&(new Date(abs.to)-new Date(abs.from))/864e5+1>=ABS_RESET_DAYS;   // lange Pause = Entlastung → kein Deload-Hinweis (ohne eigenes Banner)
+    if(inAbs||absLong)bn="";
     else if(dl)bn='<button '+AMB+' onclick="go(\'deload\')">⚠️ Deload fällig ('+sessionsSinceCycle()+' Einh.) ›</button>';
     else{
       const rec3=[...state.logs].filter(l=>!l.deload).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
