@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v266";
+const APP_VERSION="v267";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1055,7 +1055,13 @@ function finishSession(force){
   finishSheet(c,prs);
 }
 function closeCheck(ev){if(ev&&ev.target!==ev.currentTarget)return;$("overlay").innerHTML=""}
-function cancelSession(){stopRest();st.del("draft");state.active=null;state.undo=[];render()}
+// Abbrechen gegen Versehen: mit eingetragenen Sätzen erst 2. Tipp (frühestens 0,6 s, spätestens 5 s später); verworfene Einheit bleibt wiederherstellbar
+function cancelSession(){const a=state.active,n=a?a.entries.reduce((k,e)=>k+e.sets.filter(x=>num(x.r)>0).length,0):0,now=Date.now();
+  if(n>0){const t=state.cancelArm||0;if(!(now-t>600&&now-t<5000)){if(now-t>=5000||!t){state.cancelArm=now;render();setTimeout(()=>{if(state.cancelArm===now){state.cancelArm=0;render()}},5000)}return}}
+  state.cancelArm=0;if(n>0)saveJ("draftTrash",a);
+  stopRest();st.del("draft");state.active=null;state.undo=[];render();
+  if(n>0){$("toastbox").innerHTML='<div class="toast" style="display:flex;align-items:center;gap:10px">Einheit verworfen <button class="chip" style="color:var(--amb)" onclick="restoreSession()">Wiederherstellen</button></div>';setTimeout(()=>{if(!state.active)$("toastbox").innerHTML=""},10000)}}
+function restoreSession(){const a=loadJ("draftTrash",null);if(!a||state.active)return;state.active=a;saveJ("draft",a);st.del("draftTrash");$("toastbox").innerHTML="";render();toast("Einheit wiederhergestellt")}
 // ================= UI-Basis =================
 const $=id=>document.getElementById(id);
 function toast(msg){$("toastbox").innerHTML='<div class="toast">'+esc(msg)+'</div>';setTimeout(()=>$("toastbox").innerHTML="",2500)}
@@ -1340,7 +1346,7 @@ function vLogger(){
      +(exDone(e)?'<button class="chip" style="margin-left:auto;color:var(--grn)" onclick="state.openEx=state.openEx||{};state.openEx['+ei+']=false;render()">✓ fertig, zuklappen</button>':'')+'</div></div>';
   });
   h+='<textarea class="grow" rows="2" placeholder="Notiz zur Einheit (Energie, Gelenke, Folgeübungen frisch/platt…)" oninput="setNote(this.value);autoGrow(this)" onfocus="pushUndo()">'+esc(a.note||"")+'</textarea>';
-  h+='<div class="row"><button class="btn dim" style="flex:1" onclick="cancelSession()">Abbrechen</button><button class="btn red" style="flex:1" onclick="finishSession()">Einheit speichern</button></div>';
+  h+='<div class="row"><button class="btn dim" style="flex:1'+(state.cancelArm?';box-shadow:inset 0 0 0 1.5px #ff6b6b;color:#ff6b6b':'')+'" onclick="cancelSession()">'+(state.cancelArm?'Wirklich verwerfen?':'Abbrechen')+'</button><button class="btn red" style="flex:1" onclick="finishSession()">Einheit speichern</button></div>';
   h+='<div style="height:40vh" aria-hidden="true"></div>';   // Platz unter den letzten Übungen: Tastatur auf/zu verschiebt die Ansicht nicht mehr (kein Klemmen am Seitenende)
   return h;
 }
