@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v270";
+const APP_VERSION="v271";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -706,6 +706,9 @@ function boot(){
     saveJ("plans",state.plans);state.settings.as1221=true;saveJ("settings",state.settings)}
   if(!state.settings.fp1221){state.plans.forEach(pl=>pl.sessions.forEach(se=>se.exercises.forEach(e=>{if(e.id==="face-pull")e.note="Oberarm in Linie mit dem Rücken, dann Unterarme nach oben aufdrehen · volle Drehung, Schultern unten"})));
     saveJ("plans",state.plans);state.settings.fp1221=true;saveJ("settings",state.settings)}
+  if(!state.settings.dlfx1221){(state.settings.assume||[]).forEach(a=>{if(a.id==="dl"){a.due="";a.why="Gesundheit: Rücken empfindlich (früheres akutes Ereignis beim Kreuzheben) — langsam steigern, dauerhaft"}});
+    state.plans.filter(p=>p.id==="aufbau-v5o-1026").forEach(pl=>pl.sessions.forEach(se=>se.exercises.forEach(e=>{if(se.id==="v2-uk-a"&&e.id==="g2hmzr1v")Object.assign(e,{reps:"15-20",scheme:"3/3/2",start:4,startDate:"2026-12-21",note:"langsam steigern: neues Gewicht erst, wenn alle Sätze sauber bei 20 · 3 s ablassen · bei Ziehen an der Ellenbogen-Innenseite abbrechen + Notiz"})})));
+    saveJ("plans",state.plans);state.settings.dlfx1221=true;saveJ("settings",state.settings)}
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
