@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v271";
+const APP_VERSION="v272";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1001,6 +1001,7 @@ function calcTimes(l){
       r.pre=Math.round((pts[0].t-l.startedAt)/60000);
       r.brutto=Math.round((pts[0].t-l.startedAt+span)/60000)+1;
       r.netto+=Math.min(r.pre,10);          // Aufwärmen vor dem 1. Satz zählt mit, max. 10 min
+      r.netto=Math.min(r.netto,r.brutto);   // netto nie über brutto
     }
   }
   return r;
