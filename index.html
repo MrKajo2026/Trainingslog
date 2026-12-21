@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v269";
+const APP_VERSION="v270";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -704,6 +704,8 @@ function boot(){
         if(se.id==="v2-uk-a"&&["ellenbogen","g2hmzr1v"].includes(e.id)){Object.assign(e,{reps:"12-15",scheme:"2/2/2",start:6,startDate:"2026-12-21",note:"1. Einheit: Gewicht so, dass 12–15 Wdh bei RIR 2 · 3 s ablassen · bei Ziehen an der Ellenbogen-Innenseite abbrechen + Notiz"})}
         if(e.id==="face-pull")Object.assign(e,{reps:"12-15",scheme:"2/1",note:"Daumen hinten · Ellenbogen hoch, Richtung Stirn ziehen"})})}));
     saveJ("plans",state.plans);state.settings.as1221=true;saveJ("settings",state.settings)}
+  if(!state.settings.fp1221){state.plans.forEach(pl=>pl.sessions.forEach(se=>se.exercises.forEach(e=>{if(e.id==="face-pull")e.note="Oberarm in Linie mit dem Rücken, dann Unterarme nach oben aufdrehen · volle Drehung, Schultern unten"})));
+    saveJ("plans",state.plans);state.settings.fp1221=true;saveJ("settings",state.settings)}
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
