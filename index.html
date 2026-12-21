@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v268";
+const APP_VERSION="v269";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -462,7 +462,7 @@ function asRefresh(){if(document.querySelector("#overlay .sheet")&&state.rulesOp
 function asOk(id){if(id==="lvl"){const p=state.settings.profile,c=levelCalc(p);p.level=c;delete p.lvDismiss;saveJ("settings",state.settings);toast("Trainingslevel "+c+" übernommen");asRefresh();return}const a=(state.settings.assume||[]).find(x=>x.id===id);if(!a)return;a.checked=todayISO();a.due=addDays(todayISO(),28);saveJ("settings",state.settings);toast("Gilt weiter — nächste Prüfung "+fmtD(a.due));asRefresh()}
 function asDel(id){if(id==="lvl"){const p=state.settings.profile;p.lvDismiss=levelCalc(p);saveJ("settings",state.settings);asRefresh();return}if(!setConfirmQ("ad:"+id))return;state.settings.assume=(state.settings.assume||[]).filter(x=>x.id!==id);saveJ("settings",state.settings);asRefresh()}
 function asEdit(id){state.asEdit=state.asEdit===id?null:id;asRefresh()}
-function asSave(id){const a=(state.settings.assume||[]).find(x=>x.id===id),i=$("as-"+id);if(!a||!i)return;const v=i.value.trim();if(v){a.txt=v;a.since=todayISO();a.checked=todayISO();a.due=addDays(todayISO(),28)}state.asEdit=null;saveJ("settings",state.settings);asRefresh()}
+function asSave(id){const a=(state.settings.assume||[]).find(x=>x.id===id),i=$("as-"+id);if(!a||!i)return;const v=i.value.trim();if(v){a.txt=v;a.since=todayISO();a.checked=todayISO();if(a.due)a.due=addDays(todayISO(),28)}state.asEdit=null;saveJ("settings",state.settings);asRefresh()}
 function setConfirmQ(k){if(state.confirmDel===k){state.confirmDel=null;return true}state.confirmDel=k;setTimeout(()=>{if(state.confirmDel===k){state.confirmDel=null;asRefresh()}},3000);asRefresh();return false}
 const AS_GRP=[["Übungen",["bank3","rud95","bfly","hack","sat12","dl","lr45","ss2"]],["Reha & Gesundheit",["face10","ellb","wrist","re1"]],["Training & Ernährung",["rir1","kcal"]]];
 function asGrp(a){const g=AS_GRP.find(x=>x[1].includes(a.id));return g?g[0]:(a.grp||"Sonstiges")}
@@ -508,20 +508,20 @@ function cycApply(g){const it=cycleReview().items.find(x=>x.g===g);if(!it)return
   ap.sessions.forEach(se=>se.exercises.forEach(e=>{if(e.id===a.ex)e.sets=Math.max(2,Math.min(MAX_SETS_PER_EX,e.sets+(a.type==="add"?1:-1)))}));
   saveJ("plans",state.plans);state.cycAct[g]="ok";toast(a.type==="add"?"+1 Satz übernommen":"−1 Satz übernommen");showCycleReview()}
 function cycDone(){state.settings.cycRev=state.settings.cycleStart||"";saveJ("settings",state.settings);state.cycAct={};closeSub();toast("Zyklus-Auswertung abgeschlossen");render()}
-function asRow(a,forceOpen){const due=a.due<=todayISO(),open=forceOpen||due||state.asOpen===a.id||state.asEdit===a.id;
+function asRow(a,forceOpen){const due=!!a.due&&a.due<=todayISO(),open=forceOpen||due||state.asOpen===a.id||state.asEdit===a.id;
   const days=Math.round((new Date(a.due)-new Date(todayISO()))/864e5);
   return '<div class="as-row'+(due?' due':'')+'"><div class="as-top" onclick="asToggle(\''+a.id+'\')"><span class="as-dot"></span><div class="as-tx">'
    +(state.asEdit===a.id?'<input id="as-'+a.id+'" type="text" value="'+esc(a.txt)+'" onclick="event.stopPropagation()">':'<b>'+esc(a.txt)+'</b>')
-   +'<span>'+esc(a.why||"")+(a.since?' · seit '+fmtD(a.since):'')+(a.checked?' · geprüft '+fmtD(a.checked):'')+'</span></div><span class="as-pill">'+(due?'fällig':'in '+days+' T')+'</span></div>'
+   +'<span>'+esc(a.why||"")+(a.since?' · seit '+fmtD(a.since):'')+(a.checked?' · geprüft '+fmtD(a.checked):'')+'</span></div><span class="as-pill">'+(!a.due?'dauerhaft':due?'fällig':'in '+days+' T')+'</span></div>'
    +(open?'<div class="as-act">'+(state.asEdit===a.id?'<button class="chip as-p" onclick="asSave(\''+a.id+'\')">Speichern</button><button class="chip" onclick="asEdit(\''+a.id+'\')">Abbrechen</button>'
    :a.cyc?'<button class="chip as-p" onclick="showCycleReview()">Auswertung ansehen</button>'
    :a.sys?'<button class="chip as-p" onclick="asOk(\''+a.id+'\')">✓ übernehmen</button><button class="chip" onclick="asDel(\''+a.id+'\')">✕ behalten</button>'
-   :'<button class="chip as-p" onclick="asOk(\''+a.id+'\')">✓ gilt weiter</button><button class="chip" onclick="asEdit(\''+a.id+'\')">✎ ändern</button><button class="chip'+(state.confirmDel==="ad:"+a.id?" sure":"")+'" onclick="asDel(\''+a.id+'\')">'+(state.confirmDel==="ad:"+a.id?"Wirklich?":"✕ streichen")+'</button>')+'</div>':'')+'</div>'}
+   :(a.due?'<button class="chip as-p" onclick="asOk(\''+a.id+'\')">✓ gilt weiter</button>':'')+'<button class="chip" onclick="asEdit(\''+a.id+'\')">✎ ändern</button><button class="chip'+(state.confirmDel==="ad:"+a.id?" sure":"")+'" onclick="asDel(\''+a.id+'\')">'+(state.confirmDel==="ad:"+a.id?"Wirklich?":"✕ streichen")+'</button>')+'</div>':'')+'</div>'}
 function asDueBox(){const ad=asDue();return ad.length?'<div class="as-box"><div class="as-cap" style="color:var(--amb)">JETZT PRÜFEN · '+ad.length+'</div>'+ad.map(a=>asRow(a,true)).join("")+'</div>':''}
 function asList(){const all=state.settings.assume||[],nx=all.filter(a=>a.due>todayISO()).sort((x,y)=>x.due.localeCompare(y.due))[0];
   let h='<div class="s-h" style="margin-top:4px"><b>Annahmen</b><span class="tiny">'+all.length+(nx?' · nächste Prüfung '+fmtD(nx.due):'')+'</span></div>'+asDueBox();
   const groups=[...new Set([...AS_GRP.map(g=>g[0]),...all.map(asGrp)])];
-  groups.forEach(g=>{const L=all.filter(a=>asGrp(a)===g&&a.due>todayISO()).sort((x,y)=>x.due.localeCompare(y.due));if(L.length)h+='<div class="as-cap">'+g.toUpperCase()+' · '+L.length+'</div>'+L.map(a=>asRow(a)).join("")});
+  groups.forEach(g=>{const L=all.filter(a=>asGrp(a)===g&&(!a.due||a.due>todayISO())).sort((x,y)=>(x.due||"9").localeCompare(y.due||"9"));if(L.length)h+='<div class="as-cap">'+g.toUpperCase()+' · '+L.length+'</div>'+L.map(a=>asRow(a)).join("")});
   return h}
 const fmtD=iso=>{try{return new Date(iso).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})}catch(e){return iso}};
 const e1rm=(w0,r0,rir)=>{const w=num(w0),r=num(r0); // Epley mit RIR-Korrektur; nur im validen Bereich
@@ -693,6 +693,17 @@ function boot(){
     saveJ("library",state.library);state.settings.plan1214=true;saveJ("settings",state.settings)}
   if(!state.settings.dl1214){state.plans.forEach(pl=>{pl.rules=(pl.rules||[]).map(r=>/^(Zyklus: )?Deload nach ~\d+/i.test(r)?"Zyklus: Deload nach Bedarf: bei Leistungsabfall (≥3 % über mehrere Übungen) oder schlechtem Befinden, spätestens nach ~12 Wochen · halbe Satzzahl, −10 % Gewicht, RIR 3–4, 1 Durchlauf":r)});
     delete state.settings.plannedDeload;saveJ("plans",state.plans);state.settings.dl1214=true;saveJ("settings",state.settings)}
+  // Einmalig 21.12.: Annahmen dauerhaft (ohne Prüftermin) · Gesundheitsregeln: Prüfung, raus wenn eine Zeit lang unauffällig · Handgelenk 1×/Woche progressiv · Face Pull normal · Hack-Notiz raus
+  if(!state.settings.as1221){const as=state.settings.assume||[];
+    as.forEach(a=>{if(["bank3","lr45","rir1","re1","ss2"].includes(a.id))a.due="";
+      if(a.id==="dl"){a.why="Gesundheit: unterer Rücken (Ziehen 12.12.) — raus, wenn bis zur Prüfung unauffällig";a.due="2027-01-23"}});
+    state.plans.filter(p=>p.id==="aufbau-v5o-1026").forEach(pl=>pl.sessions.forEach(se=>{
+      if(se.id==="v2-uk-b")se.exercises=se.exercises.filter(e=>!["ellenbogen","g2hmzr1v"].includes(e.id));
+      se.exercises.forEach(e=>{
+        if(e.id==="hack-squat")e.note="";
+        if(se.id==="v2-uk-a"&&["ellenbogen","g2hmzr1v"].includes(e.id)){Object.assign(e,{reps:"12-15",scheme:"2/2/2",start:6,startDate:"2026-12-21",note:"1. Einheit: Gewicht so, dass 12–15 Wdh bei RIR 2 · 3 s ablassen · bei Ziehen an der Ellenbogen-Innenseite abbrechen + Notiz"})}
+        if(e.id==="face-pull")Object.assign(e,{reps:"12-15",scheme:"2/1",note:"Daumen hinten · Ellenbogen hoch, Richtung Stirn ziehen"})})}));
+    saveJ("plans",state.plans);state.settings.as1221=true;saveJ("settings",state.settings)}
   // Einmalig 21.11.: Summen-Regel ersetzt „Satz 1 bei 12 beenden“ (Annahme + Notizen entfernen)
   if(!state.settings.sum1121){state.settings.assume=(state.settings.assume||[]).filter(a=>a.id!=="sat12");
     (state.plans||[]).forEach(pl=>(pl.sessions||[]).forEach(se=>(se.exercises||[]).forEach(e=>{if(e.note)e.note=e.note.replace(/\s*·?\s*Satz 1 bei 12 (Wdh )?beenden(, nicht weiter)?\s*·?\s*/g," · ").replace(/^\s*·\s*|\s*·\s*$/g,"").trim()})));
