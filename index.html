@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v272";
+const APP_VERSION="v273";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -954,11 +954,11 @@ function startSession(sid,dl){
 // Gewichtstrend: Ø letzte 7 Tage vs. Ø 7 Tage davor (je mind. 2 Messungen)
 // Zuwachs/Woche: Ø letzte 7 Tage vs. Ø 7 Tage vor 4 Wochen; Ziel Aufbau 0,25–0,5 % KG/Woche
 function weightTrend(){
-  const ws=state.weights||[],t=todayISO(),a=addDays(t,-6),b=addDays(t,-13);
-  const cur=ws.filter(w=>w.date>=a&&w.date<=t),prv=ws.filter(w=>w.date>=b&&w.date<a);
-  if(cur.length<2||prv.length<2)return null;
-  const av=x=>x.reduce((s,w)=>s+num(w.kg),0)/x.length;
-  const c=av(cur),p=av(prv);return{cur:Math.round(c*10)/10,prev:Math.round(p*10)/10,delta:Math.round((c-p)*10)/10};
+  // cur = Ø der letzten 7 Tage; delta = derselbe 28-Tage-Regressionstrend wie auf der Startseite (weightRate)
+  const ws=state.weights||[],t=todayISO(),a=addDays(t,-6),cur=ws.filter(w=>w.date>=a&&w.date<=t),wr=weightRate();
+  if(cur.length<2||!wr)return null;
+  const c=cur.reduce((s,w)=>s+num(w.kg),0)/cur.length;
+  return{cur:Math.round(c*10)/10,delta:Math.round(wr.raw*100)/100,days:28};
 }
 // Neuer Zyklus nach abgeschlossenem Deload: nach dem 4. Deload-Log – oder wenn nach begonnenem Deload normal trainiert wird
 function cycleAfterDeload(log){
@@ -2687,7 +2687,7 @@ function shortExport(n){
   {const from=ls.length?ls[0].date:todayISO();const kr=(state.settings.absences||[]).filter(a=>a.kind==="krank"&&a.to>=from);
    if(kr.length)t+="Krank: "+kr.map(a=>fmtD(a.from)+(a.to!==a.from?"–"+fmtD(a.to):"")).join(" · ")+"\n";}
   try{const bt=JSON.parse(localStorage.getItem("tl_boot")||"[]");if(bt.length)t+="\nStartzeiten: "+bt.slice(-5).map(x=>x.ms+"ms"+(x.sw?"":"(ohne Cache)")).join(" · ")}catch(e){}
-  {const wt=weightTrend();if(wt)t+="Gewicht Ø7T: "+String(wt.cur).replace(".",",")+" kg ("+(wt.delta>=0?"+":"")+String(wt.delta).replace(".",",")+" kg zur Vorwoche)\n";}
+  {const wt=weightTrend();if(wt)t+="Gewicht Ø7T: "+String(wt.cur).replace(".",",")+" kg · Trend "+(wt.delta>=0?"+":"")+String(wt.delta).replace(".",",")+" kg/Woche ("+wt.days+" T)\n";}
   if(ac.length)t+="Sport: "+ac.map(a=>fmtD(a.date)+" "+((ACT_TYPES[a.type]||{}).n||a.type)+" "+a.min+"min"+(a.km?" "+a.km+"km":"")+" RPE"+a.rpe).join(" · ")+"\n";
   return t;
 }
