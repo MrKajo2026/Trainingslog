@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v274";
+const APP_VERSION="v275";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -3046,10 +3046,10 @@ function dayCard(iso,home){
       const mv=hasSess?'startMoveLog(\''+ls[0].id+'\');toast(\'Neuen Tag antippen\')':pl?'state.moveFrom=\''+iso+'\';render();toast(\'Neuen Tag antippen\')':'';
       h+='<div class="c-acts k-acts">'
        +'<button '+(mv?'onclick="'+mv+'"':'disabled')+'><b>↔</b>Datum</button>'
+       +'<button class="'+(state.calPanel==="w"?"on":"")+'" onclick="state.calPanel=state.calPanel===\'w\'?null:\'w\';render()"><b>⚖️</b>Gewicht</button>'+'<button class="'+(state.calPanel==="sl"?"on":"")+'" onclick="state.calPanel=state.calPanel===\'sl\'?null:\'sl\';render()"><b>😴</b>Schlaf</button>'
        +(ab?'<button onclick="delAbs(\''+ab.from+'\')"><b>'+absIcon(ab)+'</b>entfernen</button>':'<button onclick="state.absTmp=\''+iso+'\';state.absKind=\'krank\';render()"><b>🤒</b>Krank</button>')
        +(ab?'<button disabled><b>🏖</b>Urlaub</button>':'<button onclick="state.absTmp=\''+iso+'\';state.absKind=\'urlaub\';render()"><b>🏖</b>Urlaub</button>')
        +'<button class="'+(state.calPanel==="act"?"on":"")+'" onclick="state.calPanel=state.calPanel===\'act\'?null:\'act\';render()"><b>🚴</b>Sport</button>'
-       +'<button class="'+(state.calPanel==="w"?"on":"")+'" onclick="state.calPanel=state.calPanel===\'w\'?null:\'w\';render()"><b>⚖️</b>Gewicht</button>'+'<button class="'+(state.calPanel==="sl"?"on":"")+'" onclick="state.calPanel=state.calPanel===\'sl\'?null:\'sl\';render()"><b>😴</b>Schlaf</button>'
        +'<button class="'+(state.calPanel==="more"?"on":"")+'" '+(hasSess?'':'disabled')+' onclick="state.calPanel=state.calPanel===\'more\'?null:\'more\';render()"><b>⋯</b>mehr</button></div>';
       if(state.calPanel==="act"){
         h+='<div class="c-flow"><div class="row" style="gap:4px;margin-bottom:6px">'+Object.keys(ACT_TYPES).map(k=>'<button class="chip'+((state.actType===k||(aEntry&&aEntry.type===k&&!state.actType))?" on-n":"")+'" style="flex:1;padding:9px 2px;font-size:15px" onclick="state.actType=\''+k+'\';render()">'+ACT_TYPES[k].i+'</button>').join("")+'</div>'
