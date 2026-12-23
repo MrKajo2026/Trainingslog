@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v273";
+const APP_VERSION="v274";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -955,7 +955,7 @@ function startSession(sid,dl){
 // Zuwachs/Woche: Ø letzte 7 Tage vs. Ø 7 Tage vor 4 Wochen; Ziel Aufbau 0,25–0,5 % KG/Woche
 function weightTrend(){
   // cur = Ø der letzten 7 Tage; delta = derselbe 28-Tage-Regressionstrend wie auf der Startseite (weightRate)
-  const ws=state.weights||[],t=todayISO(),a=addDays(t,-6),cur=ws.filter(w=>w.date>=a&&w.date<=t),wr=weightRate();
+  const ws=state.weights||[],t=todayISO(),a=addDays(t,-6),c7=ws.filter(w=>w.date>=a&&w.date<=t),m7=wMed(c7),cur=c7.filter(w=>Math.abs(num(w.kg)-m7)<=3),wr=weightRate();
   if(cur.length<2||!wr)return null;
   const c=cur.reduce((s,w)=>s+num(w.kg),0)/cur.length;
   return{cur:Math.round(c*10)/10,delta:Math.round(wr.raw*100)/100,days:28};
@@ -1077,11 +1077,12 @@ function cancelSession(){const a=state.active,n=a?a.entries.reduce((k,e)=>k+e.se
   if(n>0){const t=state.cancelArm||0;if(!(now-t>600&&now-t<5000)){if(now-t>=5000||!t){state.cancelArm=now;render();setTimeout(()=>{if(state.cancelArm===now){state.cancelArm=0;render()}},5000)}return}}
   state.cancelArm=0;if(n>0)saveJ("draftTrash",a);
   stopRest();st.del("draft");state.active=null;state.undo=[];render();
-  if(n>0){$("toastbox").innerHTML='<div class="toast" style="display:flex;align-items:center;gap:10px">Einheit verworfen <button class="chip" style="color:var(--amb)" onclick="restoreSession()">Wiederherstellen</button></div>';setTimeout(()=>{if(!state.active)$("toastbox").innerHTML=""},10000)}}
+  if(n>0)toastHTML('<div class="toast" style="display:flex;align-items:center;gap:10px">Einheit verworfen <button class="chip" style="color:var(--amb)" onclick="restoreSession()">Wiederherstellen</button></div>',10000)}
 function restoreSession(){const a=loadJ("draftTrash",null);if(!a||state.active)return;state.active=a;saveJ("draft",a);st.del("draftTrash");$("toastbox").innerHTML="";render();toast("Einheit wiederhergestellt")}
 // ================= UI-Basis =================
 const $=id=>document.getElementById(id);
-function toast(msg){$("toastbox").innerHTML='<div class="toast">'+esc(msg)+'</div>';setTimeout(()=>$("toastbox").innerHTML="",2500)}
+var toastSeq=0;function toastHTML(h,ms){const k=++toastSeq;$("toastbox").innerHTML=h;setTimeout(()=>{if(toastSeq===k)$("toastbox").innerHTML=""},ms||2500)}   // Timer räumt nur den eigenen Toast ab
+function toast(msg){toastHTML('<div class="toast">'+esc(msg)+'</div>')}
 function banner(msg){$("hbanner").innerHTML='<div class="card warn" style="margin-top:8px;padding:9px 12px;font-size:12px;color:var(--amb)">'+esc(msg)+'</div>'}
 function updUndoBtn(){const b=$("undobtn");if(b){b.disabled=state.undo.length===0}}
 function render(){regMuscle();const ka=document.querySelector(".k-acts"),kaX=ka?ka.scrollLeft:0;try{render0()}finally{const kb=document.querySelector(".k-acts");if(kb&&kaX)kb.scrollLeft=kaX}}
@@ -1985,7 +1986,7 @@ function drawTpl(){const rs=recSplit();
 const TYP={kraft:{reps:"3-5",scheme:"2/2/1",rest:240},aufbau:{reps:"8-12",scheme:"2/2/1",rest:150},ausdauer:{reps:"15-25",scheme:"RIR2",rest:60}};
 function peTyp(si,ei,k){const ex=state.plans.find(x=>x.id===editPlanId).sessions[si].exercises[ei];Object.assign(ex,TYP[k]);ex.typ=k;render()}
 // Gewichtszuwachs als Trendlinie (lineare Regression, letzte 28 Tage)
-function weightRate(){const t=todayISO(),ws=(state.weights||[]).filter(w=>w.date>=addDays(t,-27)&&w.date<=t);
+function weightRate(){const t=todayISO(),W=(state.weights||[]).filter(w=>w.date>=addDays(t,-27)&&w.date<=t),md=wMed(W),ws=W.filter(w=>Math.abs(num(w.kg)-md)<=3);   // Ausreißer (> 3 kg vom Median) zählen nicht
   if(ws.length<6)return null;const xs=ws.map(w=>(new Date(w.date)-new Date(t))/864e5),ys=ws.map(w=>num(w.kg));
   if(Math.max(...xs)-Math.min(...xs)<14)return null;
   const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;
@@ -3132,9 +3133,14 @@ function saveSleep(iso){const v=num($("slin").value);if(isNaN(v)||v<0||v>12){toa
   state.sleep=[...(state.sleep||[]).filter(x=>x.date!==iso),{date:iso,h:Math.round(v*2)/2}].sort((a,b)=>a.date.localeCompare(b.date));saveJ("sleep",state.sleep);render();toast("Schlaf "+String(Math.round(v*2)/2).replace(".",",")+" h gespeichert")}
 function delSleep(iso){state.sleep=(state.sleep||[]).filter(x=>x.date!==iso);saveJ("sleep",state.sleep);render();toast("Eintrag gelöscht")}
 function slShow(v){const o=$("slval");if(o)o.textContent=String(v).replace(".",",")}
-function saveWeight(iso){
+// Plausibilität: Median der 7 Tage vor dem Datum; > 3 kg Abweichung → Rückfrage, Ausreißer zählen nicht im Trend
+function wMed(L){const a=L.map(w=>num(w.kg)).filter(x=>x>0).sort((x,y)=>x-y);return a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):0}
+function wRef(iso){return wMed((state.weights||[]).filter(w=>w.date<iso&&w.date>=addDays(iso,-7)))}
+function saveWeight(iso,force){
   const v=num($("bwin").value);
   if(!v||v<30||v>250){toast("Gewicht zwischen 30 und 250 kg eingeben");return}
+  const ref=wRef(iso);
+  if(!force&&ref&&Math.abs(v-ref)>3){toastHTML('<div class="toast" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+v.toFixed(1).replace(".",",")+' kg — Tippfehler? Zuletzt ~'+ref.toFixed(1).replace(".",",")+' kg <button class="chip" style="color:var(--amb)" onclick="saveWeight(\''+iso+'\',1)">Stimmt so</button></div>',8000);return}
   state.weights=[...(state.weights||[]).filter(w=>w.date!==iso),{date:iso,kg:Math.round(v*10)/10}].sort((a,b)=>a.date.localeCompare(b.date));
   saveJ("weights",state.weights);render();toast("Gewicht "+v.toFixed(1).replace(".",",")+" kg gespeichert")}
 function delWeight(iso){state.weights=(state.weights||[]).filter(w=>w.date!==iso);saveJ("weights",state.weights);render();toast("Eintrag gelöscht")}
