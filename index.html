@@ -438,7 +438,7 @@ function stepFor(w,iso){
   return Math.max(inc,Math.round(w*pct/inc)*inc);
 }
 // ================= Helpers =================
-const APP_VERSION="v275";
+const APP_VERSION="v276";
 const uid=()=>Math.random().toString(36).slice(2,10);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 // Annahmen mit Begründung und Prüftermin (fällige erscheinen im Logger + Startseite)
@@ -1494,7 +1494,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
   // Startseite füllt den Bildschirm (Ring wächst/schrumpft mit der Höhe). Beim Tippen Höhe einfrieren, sonst ordnet sich
   // beim Öffnen der Tastatur die ganze Seite neu an und das Feld springt.
   const freeze=on=>{const h=document.querySelector("#main .h-hero");if(!h)return;if(on){if(!h.dataset.fz){h.dataset.fz="1";h.style.flex="0 0 "+h.offsetHeight+"px"}}else if(h.dataset.fz){delete h.dataset.fz;h.style.flex=""}};
-  document.addEventListener("focusin",e=>{if(isInp(e.target)){if(e.target.closest&&e.target.closest("#hdaycard"))freeze(true);centered=null;openT=Date.now()+700;later()}});
+  // Nachmessen während die Tastatur offen ist: iOS meldet die endgültige Höhe nicht immer per resize (neue Tastatur) → sonst bleibt
+  // die App zu kurz (Leiste mitten im Bild, schwarzer Bereich darunter)
+  let pollI=0;const poll=()=>{clearInterval(pollI);let n=0;pollI=setInterval(()=>{const a=document.activeElement;if(!isInp(a)||++n>40){clearInterval(pollI);return}
+    const h=Math.round(vv.height);if(Math.abs(h-lastH)>8){lastH=h;document.documentElement.style.setProperty("--app-h",h+"px")}if(window.scrollY&&!opening())window.scrollTo(0,0)},250)};
+  document.addEventListener("focusin",e=>{if(isInp(e.target)){if(e.target.closest&&e.target.closest("#hdaycard"))freeze(true);centered=null;openT=Date.now()+700;later();poll()}});
   document.addEventListener("focusout",()=>setTimeout(()=>{if(!isInp(document.activeElement)){clearTimeout(fT);lastH=0;centered=null;freeze(false);setAppH();if(window.scrollY)window.scrollTo(0,0)}},120));
 })();setTimeout(setAppH,300);setTimeout(setAppH,1000);
 window.addEventListener("load",()=>{const i=document.querySelector(".hban");if(i&&!i.complete)i.addEventListener("load",()=>render());setTimeout(()=>{try{fitPage()}catch(e){}},300)});
